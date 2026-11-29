@@ -28,6 +28,8 @@ HASH = re.compile(r"[0-9a-f]{64}")
 
 
 def auth(authorization: str = Header(default="")):
+    if TOKEN == "*":
+        return
     if not secrets.compare_digest(authorization.encode(), ("Bearer " + TOKEN).encode()):
         raise HTTPException(401, "invalid bearer token")
 
