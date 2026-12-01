@@ -46,6 +46,16 @@ def host_limits():
 
 
 def configure_device(name, dtype):
+    if name == "tpu":
+        if dtype not in ("auto", "bf16", "fp32"):
+            raise ValueError("TPU training supports --dtype bf16 or fp32")
+        os.environ.setdefault("PJRT_DEVICE", "TPU")
+        import torch_xla
+        import torch_xla.runtime as xr
+
+        if xr.device_type() != "TPU":
+            raise RuntimeError("Select a TPU runtime and set PJRT_DEVICE=TPU")
+        return torch_xla.device(), torch.float32 if dtype == "fp32" else torch.bfloat16
     device = torch.device(name)
     if device.type == "cuda":
         if not torch.cuda.is_available():
@@ -136,13 +146,18 @@ def layout(args, cfg, net, device, dtype):
     gpu = device.type == "cuda"
     free = torch.cuda.mem_get_info(device)[0] if gpu else 0
     effective = cfg["batch"]
-    micro = args.microbatch or (
-        probe(net, device, dtype, True, effective) if gpu else min(8, effective)
-    )
+    tpu = device.type == "xla"
+    if tpu:
+        micro = args.microbatch or min(128, effective)
+    else:
+        micro = args.microbatch or (
+            probe(net, device, dtype, True, effective) if gpu else min(8, effective)
+        )
     if micro > effective or effective % micro:
         raise ValueError("--microbatch must divide the checkpoint's effective batch")
     max_infer = 1024 if free >= 32 * GIB else 512
-    infer = args.inference_batch or (probe(net, device, dtype, False, max_infer) if gpu else 16)
+    default_infer = 64 if tpu else 16
+    infer = args.inference_batch or (probe(net, device, dtype, False, max_infer) if gpu else default_infer)
     # Reserve room for the learner, ring buffer and a frozen checkpoint snapshot.
     available = ram - 2.5 * cfg["capacity"] * 1400 - (400 << 20)
     if available < 64 << 20:
@@ -150,19 +165,20 @@ def layout(args, cfg, net, device, dtype):
             "insufficient free host RAM for this replay capacity; reduce --capacity on a new run"
         )
     actors = args.actors or min(
-        48 if gpu else 2, max(1, cpu - 2), max(1, int(available // (200 << 20)))
+        48 if gpu or tpu else 2, max(1, cpu - 2), max(1, int(available // (200 << 20)))
     )
     games = args.games_per_actor or min(
-        128 if gpu else 8, max(4, (3 * infer + actors - 1) // actors)
+        128 if gpu or tpu else 8, max(4, (3 * infer + actors - 1) // actors)
     )
     # Estimate per-game tree + history from the search budget and cap.
     game_bytes = (cfg["visits"] + 1) * 6500 + cfg["plies"] * 650
     if args.games_per_actor is None:
         games = max(1, min(games, int(available * 0.6 / actors / game_bytes)))
-    gpu_name = torch.cuda.get_device_name(device) if gpu else "CPU"
+    gpu_name = torch.cuda.get_device_name(device) if gpu else ("TPU" if tpu else "CPU")
+    vram = f"{free / GIB:.1f}" if gpu else "n/a"
     print(
         f"hardware={gpu_name} cuda={torch.version.cuda} dtype={dtype} cpu_quota={cpu} "
-        f"ram_free_GiB={ram / GIB:.1f} vram_free_GiB={free / GIB:.1f} actors={actors} games/actor={games} "
+        f"ram_free_GiB={ram / GIB:.1f} vram_free_GiB={vram} actors={actors} games/actor={games} "
         f"parallel_games={actors * games} inference_cap={infer} microbatch={micro} effective_batch={effective}",
         flush=True,
     )

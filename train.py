@@ -23,7 +23,7 @@ def arguments():
     )
     p.add_argument("--local-only", action="store_true", help="explicitly use only the workdir")
     p.add_argument("--workdir", type=Path, default=Path("run"))
-    p.add_argument("--device", choices=["cuda", "cpu"], default="cuda")
+    p.add_argument("--device", choices=["cuda", "cpu", "tpu"], default="cuda")
     p.add_argument("--dtype", choices=["auto", "fp32", "bf16", "fp16"], default="auto")
     p.add_argument(
         "--seconds", type=float, help="wall-time budget for this invocation including startup"
@@ -190,7 +190,9 @@ class Inference:
         from hardware import amp
         from network import legal_logits
 
-        width = max(m[1] for m in messages)
+        tpu = self.device.type == "xla"
+        # Actors already pad every row with N_ACTIONS out to the full shared width.
+        width = self.ids.shape[1] if tpu else max(m[1] for m in messages)
         total = len(messages) * games
         batches = 0
         # A single actor may also be larger than the GPU cap.
@@ -209,14 +211,25 @@ class Inference:
                 self.a[dst, :width] = ids[src, :width]
                 spans.append((idx, src, dst))
                 at += n
+            rows = self.cap if tpu else count
+            if count < rows:
+                # Duplicate one valid row. Only real rows are returned to actors.
+                self.s[count:rows] = self.s[count - 1]
+                self.a[count:rows] = self.a[count - 1]
             with torch.inference_mode(), amp(self.device, self.dtype):
-                x = self.states[:count].to(self.device, non_blocking=True)
-                ids = self.ids[:count, :width].to(self.device, dtype=torch.long, non_blocking=True)
+                x = self.states[:rows].to(self.device, non_blocking=True)
+                ids = self.ids[:rows, :width].to(self.device, dtype=torch.long, non_blocking=True)
                 p, v = self.net(x)
                 probs = legal_logits(p, ids).softmax(1)
                 wdl = v.float().softmax(1)
                 result = torch.cat((probs, (wdl[:, 0] - wdl[:, 2])[:, None]), 1)
-                self.out[:count, : width + 1].copy_(result)
+                if tpu:
+                    import torch_xla
+
+                    torch_xla.sync()
+                    self.out.copy_(result.cpu())
+                else:
+                    self.out[:count, : width + 1].copy_(result)
             for idx, src, dst in spans:
                 target = self.views[idx][2]
                 target[src, :width] = self.y[dst, :width]
@@ -303,7 +316,8 @@ def update(model, optimizer, scaler, replay, rng, cfg, micro, device, dtype, ste
     fraction = min(1.0, max(0, step - 100) / cfg["decay_steps"])
     lr = cfg["lr"] * min(1.0, (step + 1) / 100) * (0.1 + 0.45 * (1 + math.cos(math.pi * fraction)))
     optimizer.param_groups[0]["lr"] = lr
-    states, actions, counts, outcomes = replay.sample(rng, batch)
+    tpu = device.type == "xla"
+    states, actions, counts, outcomes = replay.sample(rng, batch, full_width=tpu)
     optimizer.zero_grad(set_to_none=True)
     loss_sum = torch.zeros((), device=device)
     packed, legal, visits, result = (
@@ -327,12 +341,24 @@ def update(model, optimizer, scaler, replay, rng, cfg, micro, device, dtype, ste
         scaler.scale(loss).backward()
         loss_sum += loss.detach()
     scaler.unscale_(optimizer)
-    torch.nn.utils.clip_grad_norm_(
-        model.parameters(), 1.0, error_if_nonfinite=not scaler.is_enabled()
+    grad_norm = torch.nn.utils.clip_grad_norm_(
+        model.parameters(), 1.0, error_if_nonfinite=not tpu and not scaler.is_enabled()
     )
+    if tpu:
+        import torch_xla
+
+        # Check both scalars in one transfer, before committing an optimizer step.
+        summary = torch.stack((loss_sum, grad_norm))
+        torch_xla.sync()
+        loss_value, norm_value = summary.cpu().tolist()
+        if not math.isfinite(loss_value) or not math.isfinite(norm_value):
+            raise FloatingPointError("nonfinite training loss or gradient norm")
     old = scaler.get_scale()
     scaler.step(optimizer)
     scaler.update()
+    if tpu:
+        torch_xla.sync()
+        return loss_value, True  # BF16 and FP32 run with the scaler disabled.
     return loss_sum.item(), scaler.get_scale() >= old
 
 
@@ -352,7 +378,7 @@ def main():
     from network import ChessNet
     from replay import Replay
 
-    torch.set_num_threads(1 if args.device == "cuda" else 2)
+    torch.set_num_threads(2 if args.device == "cpu" else 1)
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
@@ -366,7 +392,11 @@ def main():
         cfg = recipe(args, state)
         torch.manual_seed(cfg["seed"])
         rng = np.random.default_rng(cfg["seed"])
-        net = ChessNet(cfg["width"], cfg["blocks"]).to(device, memory_format=torch.channels_last)
+        net = ChessNet(cfg["width"], cfg["blocks"])
+        if device.type == "xla":
+            net = net.to(device)
+        else:
+            net = net.to(device, memory_format=torch.channels_last)
         if state:
             net.load_state_dict(state["model"])
         n, games, cap, micro = layout(args, cfg, net, device, dtype)

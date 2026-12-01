@@ -41,8 +41,11 @@ class Replay:
         width = int(self.width[idx].max())
         return self.states[idx], self.actions[idx, :width], self.visits[idx, :width], self.wdl[idx]
 
-    def sample(self, rng, count):
-        return self.read(rng.integers(len(self), size=count))
+    def sample(self, rng, count, full_width=False):
+        idx = rng.integers(len(self), size=count)
+        if full_width:
+            return self.states[idx], self.actions[idx], self.visits[idx], self.wdl[idx]
+        return self.read(idx)
 
     def freeze(self, since):
         start = max(since, self.total - len(self))

@@ -124,6 +124,8 @@ def main():
     p.add_argument("--visits", type=int,
                    help="UCI go nodes limit per position (omit for direct network scores)")
     args = p.parse_args()
+    args.x_threads = args.threads
+    
     if args.visits is not None and args.visits < 1:
         p.error("visits must be positive")
     if not 1 <= args.threads <= 128:

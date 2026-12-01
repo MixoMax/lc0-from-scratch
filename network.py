@@ -50,15 +50,20 @@ class ChessNet(nn.Module):
     def forward(self, packed):
         n = packed.shape[0]
         masks = ((packed[:, :320, None] >> self.bits) & 1).reshape(n, 40, 8, 8)
-        scalars = packed[:, 320:].contiguous().view(torch.int8).reshape(n, 12, 1, 1)
+        if packed.device.type == "xla":
+            # Decode signed bytes arithmetically to avoid a dtype-reinterpreting view.
+            raw = packed[:, 320:].to(torch.int32)
+            scalars = torch.where(raw >= 128, raw - 256, raw).reshape(n, 12, 1, 1)
+        else:
+            scalars = packed[:, 320:].contiguous().view(torch.int8).reshape(n, 12, 1, 1)
         # Scale counts and clocks to a useful range for a small network.
         scalars = scalars.float()
         scalars[:, 6] /= 100
         scalars[:, :6] /= 8
         scalars[:, 7:] /= 8
-        x = torch.cat((masks, scalars.expand(-1, -1, 8, 8)), 1).contiguous(
-            memory_format=torch.channels_last
-        )
+        x = torch.cat((masks, scalars.expand(-1, -1, 8, 8)), 1)
+        if packed.device.type != "xla":
+            x = x.contiguous(memory_format=torch.channels_last)
         x = self.tower(self.stem(x))
         q, k = self.qk(x).flatten(2).chunk(2, 1)
         pairs = (q.transpose(1, 2) @ k).flatten(1).index_select(1, self.pairs) * self.scale

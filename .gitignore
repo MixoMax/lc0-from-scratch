@@ -1,3 +1,4 @@
 digest.txt
 .venv-torch28/*
 checkpoints.token
+*.pyc
