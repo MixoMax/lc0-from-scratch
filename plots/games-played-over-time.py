@@ -5,6 +5,11 @@ import torch
 from tqdm import tqdm
 import os
 
+import numpy as np
+from matplotlib.collections import LineCollection
+from matplotlib.colors import Normalize
+from matplotlib.ticker import PercentFormatter
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("checkpoint_dir", type=Path)
@@ -29,11 +34,37 @@ def main():
 
 
 
-    plt.plot(times, games)
-    plt.xlabel("Time (hours)")
-    plt.ylabel("Games Played")
-    plt.title("Games Played Over Time")
-    plt.grid()
+    # Sort chronologically so each rate uses consecutive checkpoints.
+    times, games = np.asarray(times, dtype=float), np.asarray(games, dtype=float)
+    order = np.argsort(times, kind="stable")
+    points = np.column_stack((times[order], games[order]))
+
+    segments = np.stack((points[:-1], points[1:]), axis=1)
+    hours_elapsed, games_played = np.diff(points, axis=0).T
+
+    # A pair with identical timestamps has no defined games-per-hour rate.
+    valid = hours_elapsed > 0
+    if not valid.any():
+        raise ValueError("The plot needs at least two distinct checkpoint times.")
+
+    rates = games_played[valid] / hours_elapsed[valid]
+    spread = np.ptp(rates)
+    if spread == 0:
+        percentages = np.full_like(rates, 50.0)  # All segments have the same rate.
+    else:
+        percentages = 100 * (rates - rates.min()) / spread
+
+    ax = plt.gca()
+    line = LineCollection(
+        segments[valid], cmap="viridis", norm=Normalize(0, 100), linewidths=2
+    )
+    line.set_array(percentages)
+    ax.add_collection(line)
+    ax.autoscale_view()
+
+    ax.figure.colorbar(
+        line, ax=ax, label="Relative games per hour", format=PercentFormatter(100)
+    )
     
     try:
         plt.savefig("/mnt/photos/checkpoints/run-3m/plots/games_played_over_time.png", dpi=600)
