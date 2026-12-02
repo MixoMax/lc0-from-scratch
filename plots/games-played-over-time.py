@@ -82,6 +82,45 @@ def main():
         title="Games played over time",
     )
     ax.grid(alpha=0.25)
+        # Approximate transition times, in hours from the first checkpoint.
+    switch_gpu, pause, resume = 5.0, 29.0, 68.0
+    end_hour = float(hours[-1])
+
+    phases = [
+        (0.0,        switch_gpu, "RTX 3090",    "#F8E2CD"),
+        (switch_gpu, pause,      "RTX 3060",    "#DDEBF7"),
+        (pause,      resume,     "No training", "#ECECEC"),
+        (resume,     end_hour,   "RTX 3060",    "#DDEBF7"),
+    ]
+
+    seen = set()
+    for start, stop, label, color in phases:
+        stop = min(stop, end_hour)
+        if start >= stop:
+            continue
+
+        ax.axvspan(
+            start, stop,
+            facecolor=color,
+            edgecolor="none",
+            zorder=0,
+            label=label if label not in seen else "_nolegend_",
+        )
+        seen.add(label)
+
+    for boundary in (switch_gpu, pause, resume):
+        if boundary < end_hour:
+            ax.axvline(
+                boundary,
+                color="#555555",
+                linewidth=0.9,
+                linestyle=(0, (3, 3)),
+                alpha=0.7,
+                zorder=1.8,
+            )
+
+    ax.set_xlim(0, end_hour)
+    ax.legend(loc="upper left", ncol=3, fontsize=9, framealpha=0.95)
 
     colorbar = fig.colorbar(line, ax=ax, ticks=ticks)
     colorbar.set_label("Games per hour")
