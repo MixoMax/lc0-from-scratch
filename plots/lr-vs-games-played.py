@@ -30,5 +30,10 @@ def main():
     plt.grid()
     plt.savefig("lr_vs_games_played.png")
 
+    try:
+        plt.savefig("/mnt/photos/checkpoints/run-3m/plots/lr_vs_games_played.png")
+    except Exception as e:
+        print(f"Failed to save to /mnt/photos/checkpoints/run-3m/plots/lr_vs_games_played.png: {e}")
+
 if __name__ == "__main__":
     main()
