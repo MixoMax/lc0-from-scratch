@@ -10,6 +10,17 @@ from matplotlib.collections import LineCollection
 from matplotlib.colors import Normalize
 from matplotlib.ticker import PercentFormatter
 
+def fmt_num(value):
+    # format to maximum 1 decimal place with K, M, B suffixes
+    if value >= 1e9:
+        return f"{value / 1e9:.1f}B"
+    elif value >= 1e6:
+        return f"{value / 1e6:.1f}M"
+    elif value >= 1e3:
+        return f"{value / 1e3:.1f}K"
+    else:
+        return f"{value:.1f}"
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("checkpoint_dir", type=Path)
@@ -60,13 +71,13 @@ def main():
         padding = max(abs(low) * 0.01, 0.5)
         norm = Normalize(low - padding, high + padding)
         ticks = [low]
-        tick_labels = [f"{low:,.2f}"]
+        tick_labels = [f"{fmt_num(low)} (100%)"]
         bin_count = 1
     else:
         norm = Normalize(low, high)
         ticks = [low, low + (high - low) / 2, high]
         tick_labels = [
-            f"{rate:,.2f} ({percent}%)"
+            f"{fmt_num(rate)} ({percent}%)"
             for rate, percent in zip(ticks, [0, 50, 100])
         ]
         bin_count = min(20, max(2, int(np.ceil(np.sqrt(rates.size)))))
@@ -152,10 +163,12 @@ def main():
 
     for count, first, last in sorted(peaks, key=lambda peak: -peak[0])[:3]:
         lower, upper = edges[first], edges[last + 1]
+        lower_fmt = fmt_num(lower)
+        upper_fmt = fmt_num(upper)
         label = (
-            f"{low:,.2f} games/h"
-            if low == high
-            else f"{lower:,.2f}–{upper:,.2f}\ngames/h"
+            f"{lower_fmt} games/h"
+            if lower == upper
+            else f"{lower_fmt}–{upper_fmt}\ngames/h"
         )
         hist_ax.annotate(
             label,
