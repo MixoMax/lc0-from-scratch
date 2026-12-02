@@ -27,7 +27,7 @@ def main():
 
     games, times = zip(*normalized_values)
 
-    plt.plot(games, times)
+    plt.plot(times, games)
     plt.xlabel("Time (hours)")
     plt.ylabel("Games Played")
     plt.title("Games Played Over Time")
