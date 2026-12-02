@@ -34,37 +34,88 @@ def main():
 
 
 
-    # Sort chronologically so each rate uses consecutive checkpoints.
-    times, games = np.asarray(times, dtype=float), np.asarray(games, dtype=float)
-    order = np.argsort(times, kind="stable")
-    points = np.column_stack((times[order], games[order]))
-
-    segments = np.stack((points[:-1], points[1:]), axis=1)
-    hours_elapsed, games_played = np.diff(points, axis=0).T
-
-    # A pair with identical timestamps has no defined games-per-hour rate.
-    valid = hours_elapsed > 0
-    if not valid.any():
-        raise ValueError("The plot needs at least two distinct checkpoint times.")
-
-    rates = games_played[valid] / hours_elapsed[valid]
-    spread = np.ptp(rates)
-    if spread == 0:
-        percentages = np.full_like(rates, 50.0)  # All segments have the same rate.
-    else:
-        percentages = 100 * (rates - rates.min()) / spread
-
-    ax = plt.gca()
-    line = LineCollection(
-        segments[valid], cmap="viridis", norm=Normalize(0, 100), linewidths=2
+    fig, (ax, hist_ax) = plt.subplots(
+        2, 1,
+        figsize=(10, 7),
+        gridspec_kw={"height_ratios": [3, 1.4]},
+        constrained_layout=True,
     )
-    line.set_array(percentages)
+
+    low, high = rates.min(), rates.max()
+    if low == high:
+        # Center a constant speed on the color scale and show one histogram bin.
+        padding = max(abs(low) * 0.01, 0.5)
+        norm = Normalize(low - padding, high + padding)
+        ticks = [low]
+        tick_labels = [f"{low:,.2f}"]
+        bin_count = 1
+    else:
+        norm = Normalize(low, high)
+        ticks = [low, low + (high - low) / 2, high]
+        tick_labels = [
+            f"{rate:,.2f} ({percent}%)"
+            for rate, percent in zip(ticks, [0, 50, 100])
+        ]
+        bin_count = min(20, max(2, int(np.ceil(np.sqrt(rates.size)))))
+
+    cmap = plt.get_cmap("viridis")
+    line = LineCollection(segments[valid], cmap=cmap, norm=norm, linewidths=2)
+    line.set_array(rates)
     ax.add_collection(line)
     ax.autoscale_view()
-
-    ax.figure.colorbar(
-        line, ax=ax, label="Relative games per hour", format=PercentFormatter(100)
+    ax.set(
+        xlabel="Time (hours)",
+        ylabel="Games played",
+        title="Games played over time",
     )
+    ax.grid(alpha=0.25)
+
+    colorbar = fig.colorbar(line, ax=ax, ticks=ticks)
+    colorbar.set_label("Games per hour")
+    colorbar.ax.set_yticklabels(tick_labels)
+
+    counts, edges = np.histogram(
+        rates, bins=bin_count, range=(norm.vmin, norm.vmax)
+    )
+    centers = (edges[:-1] + edges[1:]) / 2
+    hist_ax.bar(
+        centers, counts,
+        width=np.diff(edges) * 0.95,
+        color=cmap(norm(centers)),
+    )
+    hist_ax.set(xlabel="Games per hour", ylabel="Checkpoint intervals")
+
+    # Label local peaks. Adjacent bins tied at a peak share one range label.
+    peaks = []
+    i = 0
+    while i < counts.size:
+        end = i
+        while end + 1 < counts.size and counts[end + 1] == counts[i]:
+            end += 1
+        left = counts[i - 1] if i > 0 else 0
+        right = counts[end + 1] if end + 1 < counts.size else 0
+        if counts[i] > max(left, right):
+            peaks.append((int(counts[i]), i, end))
+        i = end + 1
+
+    for count, first, last in sorted(peaks, key=lambda peak: -peak[0])[:3]:
+        lower, upper = edges[first], edges[last + 1]
+        label = (
+            f"{low:,.2f} games/h"
+            if low == high
+            else f"{lower:,.2f}–{upper:,.2f}\ngames/h"
+        )
+        hist_ax.annotate(
+            label,
+            xy=((lower + upper) / 2, count),
+            xytext=(0, 4),
+            textcoords="offset points",
+            ha="center",
+            va="bottom",
+            fontsize=8,
+        )
+
+    hist_ax.set_ylim(0, counts.max() * 1.45)
     
     try:
         plt.savefig("/mnt/photos/checkpoints/run-3m/plots/games_played_over_time.png", dpi=600)
