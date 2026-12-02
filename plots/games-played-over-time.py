@@ -170,12 +170,17 @@ def main():
     hist_ax.set_ylim(0, counts.max() * 1.45)
     
     try:
-        fig.savefig(
-            "/mnt/photos/checkpoints/run-3m/plots/games_played_over_time.png",
-            dpi=600,
-            bbox_inches="tight",
-            pad_inches=0.15,
-        )
+        from PIL import Image
+        output = Path("/mnt/photos/checkpoints/run-3m/plots/games_played_over_time.png")
+        pending = output.with_suffix(".pending.png")
+
+        fig.savefig(pending, dpi=600, facecolor="white", transparent=False)
+
+        with Image.open(pending) as image:
+            image.verify()  # Check PNG integrity before replacing the previous plot.
+
+        pending.replace(output)
+        print(f"Saved {output}")
     except Exception as e:
         print(f"Failed to save to /mnt/photos/checkpoints/run-3m/plots/games_played_over_time.png: {e}")
 
