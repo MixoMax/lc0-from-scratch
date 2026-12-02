@@ -28,10 +28,10 @@ def main():
     plt.ylabel("Learning Rate")
     plt.title("Learning Rate vs Games Played")
     plt.grid()
-    plt.savefig("lr_vs_games_played.png")
+    plt.savefig("lr_vs_games_played.png", dpi=600)
 
     try:
-        plt.savefig("/mnt/photos/checkpoints/run-3m/plots/lr_vs_games_played.png")
+        plt.savefig("/mnt/photos/checkpoints/run-3m/plots/lr_vs_games_played.png", dpi=600)
     except Exception as e:
         print(f"Failed to save to /mnt/photos/checkpoints/run-3m/plots/lr_vs_games_played.png: {e}")
 

@@ -27,6 +27,8 @@ def main():
 
     games, times = zip(*normalized_values)
 
+
+
     plt.plot(times, games)
     plt.xlabel("Time (hours)")
     plt.ylabel("Games Played")
@@ -34,7 +36,7 @@ def main():
     plt.grid()
     
     try:
-        plt.savefig("/mnt/photos/checkpoints/run-3m/plots/games_played_over_time.png")
+        plt.savefig("/mnt/photos/checkpoints/run-3m/plots/games_played_over_time.png", dpi=600)
     except Exception as e:
         print(f"Failed to save to /mnt/photos/checkpoints/run-3m/plots/games_played_over_time.png: {e}")
 
