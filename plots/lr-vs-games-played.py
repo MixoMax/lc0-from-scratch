@@ -13,7 +13,8 @@ def main():
 
     values = []
     for checkpoint in tqdm(list(os.listdir(args.checkpoint_dir))):
-        state = torch.load(checkpoint, weights_only=True, map_location="cpu")
+        fp = args.checkpoint_dir / checkpoint
+        state = torch.load(fp, weights_only=True, map_location="cpu")
         lr = state.get("optimizer", {}).get("param_groups", [{}])[0].get("lr")
         games = state.get("games")
         if lr is not None and games is not None:
