@@ -21,18 +21,18 @@ def main():
             values.append((games, _time))
 
     _start_time = min(v[1] for v in values)
-    normalized_values = [(games, _time - _start_time) for games, _time in values]
+    normalized_values = [(games, (_time - _start_time) / 3600) for games, _time in values]  # Convert to hours
 
     normalized_values.sort(key=lambda x: x[0])
 
     games, times = zip(*normalized_values)
 
     plt.plot(games, times)
-    plt.xlabel("Games Played")
-    plt.ylabel("Time (seconds since first checkpoint)")
+    plt.xlabel("Time (hours)")
+    plt.ylabel("Games Played")
     plt.title("Games Played Over Time")
     plt.grid()
-    plt.savefig("games_played_over_time.png")
+    
     try:
         plt.savefig("/mnt/photos/checkpoints/run-3m/plots/games_played_over_time.png")
     except Exception as e:
