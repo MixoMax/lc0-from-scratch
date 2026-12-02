@@ -170,6 +170,7 @@ def main():
             if lower == upper
             else f"{lower_fmt}–{upper_fmt}\ngames/h"
         )
+        print(label)
         hist_ax.annotate(
             label,
             xy=((lower + upper) / 2, count),
