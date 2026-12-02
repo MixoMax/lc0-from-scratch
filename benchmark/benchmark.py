@@ -11,9 +11,9 @@ import sys
 # NOTICE: ENGINE_COMMAND follows syntax shown in https://docs.python.org/3/library/subprocess.html#subprocess.Popen
 CHECKPOINT = sys.argv[1]
 ENGINE_COMMAND = ["python3", "/home/asterix/_code/lc0-from-scratch/uci.py", CHECKPOINT, "--x-threads", "4"]
-TIME_PER_MOVE_IN_SECONDS = 2
+TIME_PER_MOVE_IN_SECONDS = 1
 NUMBER_OF_THREADS = 6
-BENCHMARK_FILE = "./student_benchmark_1000_2000_3000_each_200.csv"
+BENCHMARK_FILE = "./student_benchmark_1000_2000_3000_each_20.csv"
 
 # DONT TOUCH ANYTHING BELOW
 
