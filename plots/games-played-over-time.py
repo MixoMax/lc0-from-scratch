@@ -170,7 +170,12 @@ def main():
     hist_ax.set_ylim(0, counts.max() * 1.45)
     
     try:
-        plt.savefig("/mnt/photos/checkpoints/run-3m/plots/games_played_over_time.png", dpi=600)
+        fig.savefig(
+            "/mnt/photos/checkpoints/run-3m/plots/games_played_over_time.png",
+            dpi=600,
+            bbox_inches="tight",
+            pad_inches=0.15,
+        )
     except Exception as e:
         print(f"Failed to save to /mnt/photos/checkpoints/run-3m/plots/games_played_over_time.png: {e}")
 
