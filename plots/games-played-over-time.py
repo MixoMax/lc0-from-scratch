@@ -26,12 +26,25 @@ def main():
             values.append((games, _time))
 
     _start_time = min(v[1] for v in values)
-    normalized_values = [(games, (_time - _start_time) / 3600) for games, _time in values]  # Convert to hours
+    if len(values) < 2:
+        raise ValueError("Need at least two checkpoints with a games count.")
 
-    normalized_values.sort(key=lambda x: x[0])
+    # Each entry is (games, timestamp). Sort by timestamp to measure speed.
+    values.sort(key=lambda entry: entry[1])
+    games = np.array([float(count) for count, _ in values])
+    timestamps = np.array([timestamp for _, timestamp in values])
+    hours = (timestamps - timestamps[0]) / 3600.0
 
-    games, times = zip(*normalized_values)
+    # Each segment connects two consecutive checkpoints on the plot.
+    points = np.column_stack((hours, games))
+    segments = np.stack((points[:-1], points[1:]), axis=1)
 
+    elapsed_hours = np.diff(hours)
+    valid = elapsed_hours > 0
+    if not valid.any():
+        raise ValueError("Need at least two distinct checkpoint timestamps.")
+
+    rates = np.diff(games)[valid] / elapsed_hours[valid]
 
 
     fig, (ax, hist_ax) = plt.subplots(
