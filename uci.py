@@ -9,7 +9,17 @@ import time
 from collections import Counter, deque
 from pathlib import Path
 
-import chess
+from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+try:
+    from bindings import chess_bindings as chess
+except ImportError as exc:
+    print(f"Falling back to python-chess: {exc}", file=sys.stderr)
+    import chess
+
+from inference import Predictor
 
 
 def position(tokens):
@@ -31,21 +41,22 @@ def position(tokens):
     return board
 
 
+
 def limits(tokens, turn):
     values = {}
     words = iter(tokens)
     for word in words:
         if word == "infinite":
             values[word] = True
-        elif word in ("wtime", "btime", "movetime", "winc", "binc", "movestogo", "nodes"):
+        elif word in ("wtime", "btime", "movetime", "winc", "binc", "movestogo", "nodes", "depth"):
             n = int(next(words, ""))
-            if n < (1 if word in ("movestogo", "nodes") else 0):
+            if n < (1 if word in ("movestogo", "nodes", "depth") else 0):
                 raise ValueError(f"invalid {word}")
             values[word] = n
         else:
             raise ValueError(f"unsupported go parameter {word}")
     if "infinite" in values:
-        return None, None
+        return None, None, None
     side = "w" if turn else "b"
     if "movetime" in values:
         ms = values["movetime"]
@@ -53,15 +64,14 @@ def limits(tokens, turn):
         clock = values[side + "time"]
         ms = min(clock, clock / values.get("movestogo", 30) + 0.8 * values.get(side + "inc", 0))
     else:
-        return None, values.get("nodes")
+        return None, values.get("nodes"), values.get("depth")
     reserve = min(30, max(2, 0.1 * ms))
-    return max(0, ms - reserve) / 1000, values.get("nodes")
+    return max(0, ms - reserve) / 1000, values.get("nodes"), values.get("depth")
 
 
 def load_predictor(args):
     import torch
     from hardware import configure_device
-    from inference import Predictor
     from network import ChessNet
 
     torch.set_num_threads(args.threads)
@@ -89,9 +99,12 @@ DEFAULT_BATCH_SIZE = 8
 MAX_BATCH_SIZE = 128
 
 
-def simulations(board, predict, batch_size=DEFAULT_BATCH_SIZE, node_limit=None, deadline=None):
+
+def simulations(board, predict, batch_size=DEFAULT_BATCH_SIZE, node_limit=None, deadline=None, depth_limit=None):
     from inference import visit, visit_batch
     from search import Node, key
+
+    time_spent_in_torch = 0.0
 
     # Rebuild counts from the actual game history, including a custom FEN root.
     scratch = board.root()
@@ -123,7 +136,7 @@ def simulations(board, predict, batch_size=DEFAULT_BATCH_SIZE, node_limit=None, 
             # Leave time for the UCI loop to publish a move. One forward pass is indivisible.
             size = min(size, max(1, int(remaining / (2 * max(seconds_per_visit, 1e-6)))))
         before = root.total
-        mate = visit_batch(scratch, counts, root, predict, unvisited, size)
+        mate, deepest, expanded = visit_batch(scratch, counts, root, predict, unvisited, size)
         if mate is not None:
             yield root.moves[mate], root.total
             return
@@ -132,6 +145,8 @@ def simulations(board, predict, batch_size=DEFAULT_BATCH_SIZE, node_limit=None, 
         # (equivalently their sums for equal counts), then break remaining ties by prior.
         best = max(range(len(root.moves)), key=lambda i: (root.n[i], root.w[i], root.prior[i]))
         yield root.moves[best], root.total
+        if depth_limit is not None and (deepest >= depth_limit or (not unvisited and not expanded)):
+            return
 
 
 def protocol(config):
@@ -154,8 +169,14 @@ def protocol(config):
         nonlocal active, search
         if active:
             elapsed = max(time.monotonic() - started, 1e-9)
-            print(f"info nodes {nodes} time {int(1000 * elapsed)} nps {int(nodes / elapsed)}"
-                  f"\nbestmove {best}", flush=True)
+            forward = predict.forward_seconds if search is not None else 0.0
+            print(
+                f"info nodes {nodes} time {int(1000 * elapsed)} nps {int(nodes / elapsed)}\n"
+                f"info string network forward {1000 * forward:.1f} ms "
+                f"({100 * forward / elapsed:.1f}% of go time)\n"
+                f"bestmove {best}",
+                flush=True,
+            )
         active, search = False, None
 
     while True:
@@ -177,7 +198,7 @@ def protocol(config):
                 update = next(search, None)
                 if update is None:
                     search = None
-                    if deadline is not None or node_limit is not None:
+                    if deadline is not None or node_limit is not None or depth_limit is not None:
                         finish()
                 else:
                     move, nodes = update
@@ -230,7 +251,7 @@ def protocol(config):
                 board = new_board
             elif cmd == "go":
                 received = time.monotonic()
-                seconds, node_limit = limits(args, board.turn)
+                seconds, node_limit, depth_limit = limits(args, board.turn)
                 if config.x_visits is not None:
                     seconds, node_limit = None, config.x_visits
                 finish()
@@ -244,7 +265,9 @@ def protocol(config):
                         finish()
                 else:
                     initialize()
-                    search = simulations(board, predict, batch_size, node_limit, deadline)
+                    assert isinstance(predict, Predictor)
+                    predict.forward_seconds = 0.0
+                    search = simulations(board, predict, batch_size, node_limit, deadline, depth_limit)
         except ValueError as exc:
             print(f"info string invalid {cmd}: {exc}", flush=True)
 

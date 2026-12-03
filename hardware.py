@@ -44,6 +44,8 @@ def host_limits():
             ram = min(ram, max(0, cap - used))
     return cpu, ram
 
+def cpu_supports_bf16():
+    return True
 
 def configure_device(name, dtype):
     if name == "tpu":
@@ -81,6 +83,8 @@ def configure_device(name, dtype):
             raise RuntimeError(
                 "PyTorch could not execute on this GPU; check the wheel architecture and driver"
             ) from exc
+    if device.type == "cpu":
+        dtype = "bf16" if dtype == "auto" and cpu_supports_bf16() else "fp32"
     else:
         if dtype not in ("auto", "fp32"):
             raise ValueError("CPU smoke mode uses FP32")

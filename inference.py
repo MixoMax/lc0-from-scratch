@@ -17,6 +17,7 @@ class Predictor:
         self.net, self.device, self.dtype = net, device, dtype
         self.seconds = 0.0
         self.batches = self.positions = 0
+        self.forward_seconds = 0.0
 
     def __call__(self, requests):
         start = perf_counter()
@@ -26,7 +27,9 @@ class Predictor:
             ids[i, :len(actions)] = actions
         with torch.inference_mode(), amp(self.device, self.dtype):
             x = torch.frombuffer(states, dtype=torch.uint8).reshape(-1, STATE_BYTES).to(self.device)
+            t_0 = perf_counter()
             policy, value = self.net(x)
+            self.forward_seconds += perf_counter() - t_0
             priors = legal_logits(policy, torch.from_numpy(ids).to(self.device)).softmax(1)
             wdl = value.float().softmax(1)
             # Blocking copy includes GPU completion in the measured interval.
@@ -46,7 +49,6 @@ class Predictor:
 
 @contextmanager
 def _leaf(board, counts, root, select, root_edge=None):
-    """Expose a leaf and its path, then restore the shared board and repetition counts."""
     node, path = root, []
     try:
         while node.moves is not None:
@@ -84,7 +86,6 @@ def _backup(path, value):
 
 
 def visit(board, counts, root):
-    """Run one simulation, yielding at most one neural request. False means terminal root."""
     with _leaf(board, counts, root, Node.select) as (node, path, moves, request):
         if request is None:
             if not path:
@@ -98,9 +99,9 @@ def visit(board, counts, root):
 
 
 def visit_batch(board, counts, root, predict, unvisited, size):
-    """Search up to size root edges (counting repeats). Return an immediate winning edge if found."""
     in_flight, blocked = {}, {}
     leaves, requests = [], []
+    deepest = 0
 
     def select(node):
         return node.select(in_flight.get(node), blocked.get(node))
@@ -110,10 +111,11 @@ def visit_batch(board, counts, root, predict, unvisited, size):
             break  # Every reachable leaf is waiting for this batch.
         first = unvisited.popleft() if unvisited else None
         with _leaf(board, counts, root, select, first) as (node, path, moves, request):
+            deepest = max(deepest, len(path))
             if request is None:
                 _backup(path, node.terminal)
                 if len(path) == 1 and node.terminal == -1.0:
-                    return path[0][1]  # Queued requests have not consumed any visits.
+                    return path[0][1], deepest, False
                 continue
             leaves.append((node, path, moves))
             requests.append(request)
@@ -136,4 +138,4 @@ def visit_batch(board, counts, root, predict, unvisited, size):
         for (node, path, moves), (_, actions), (prior, value) in zip(leaves, requests, answers):
             node.expand(moves, actions, prior, value)
             _backup(path, value)
-    return None
+    return None, deepest, True
