@@ -95,8 +95,8 @@ def load_predictor(args):
 
 
 MAX_THREADS = 128
-DEFAULT_BATCH_SIZE = 8
-MAX_BATCH_SIZE = 128
+DEFAULT_BATCH_SIZE = 32
+MAX_BATCH_SIZE = 512
 
 
 
@@ -289,7 +289,7 @@ def main():
         parser.error(f"--x-batch must be 1..{MAX_BATCH_SIZE}")
     if args.x_visits is not None and args.x_visits < 1:
         parser.error("--x-visits must be positive")
-    args.threads = args.x_threads or 1
+    args.threads = args.x_threads or 8
     # Set native-pool defaults before NumPy and PyTorch are imported.
     for name in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS",
                  "BLIS_NUM_THREADS", "NUMEXPR_NUM_THREADS"):

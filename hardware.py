@@ -45,7 +45,16 @@ def host_limits():
     return cpu, ram
 
 def cpu_supports_bf16():
-    return True
+    try:
+        import torch
+        # just try to run a bf16 operation and see if it works
+        x = torch.ones((2, 2), dtype=torch.bfloat16)
+        y = torch.ones((2, 2), dtype=torch.bfloat16)
+        z = x + y
+        return z.dtype == torch.bfloat16
+    except Exception:
+        return False
+
 
 def configure_device(name, dtype):
     if name == "tpu":

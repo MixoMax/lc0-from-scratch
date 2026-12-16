@@ -9,11 +9,18 @@ import sys
 
 # TODO: CHANGE THESE PARAMETERS
 # NOTICE: ENGINE_COMMAND follows syntax shown in https://docs.python.org/3/library/subprocess.html#subprocess.Popen
+
+X_THREADS = 4
+X_VISITS = 320
+X_BATCH = 1
+
 CHECKPOINT = sys.argv[1]
-ENGINE_COMMAND = ["python3", "/home/asterix/_code/lc0-from-scratch/uci.py", CHECKPOINT, "--x-threads", "4", "--x-visits", "320", "--x-batch", "80"]
+ENGINE_COMMAND = ["python3", "../uci.py", CHECKPOINT, "--x-threads", str(X_THREADS), "--x-visits", str(X_VISITS), "--x-batch", str(X_BATCH)]
 TIME_PER_MOVE_IN_SECONDS = 1
 NUMBER_OF_THREADS = 6
 BENCHMARK_FILE = "./student_benchmark_1000_2000_3000_each_20.csv"
+
+print(f"{NUMBER_OF_THREADS=}, {X_THREADS=}, {X_VISITS=}, {X_BATCH=}")
 
 # DONT TOUCH ANYTHING BELOW
 
