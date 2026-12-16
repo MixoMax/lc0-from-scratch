@@ -150,7 +150,7 @@ def probe(net, device, dtype, training, limit):
     return best_n
 
 
-def layout(args, cfg, net, device, dtype):
+def layout(args, cfg, net, device, dtype, engine="python"):
     import torch
 
     cpu, ram = host_limits()
@@ -175,43 +175,62 @@ def layout(args, cfg, net, device, dtype):
         raise RuntimeError(
             "insufficient free host RAM for this replay capacity; reduce --capacity on a new run"
         )
-    actors = args.actors or min(
-        48 if gpu or tpu else 2, max(1, cpu - 2), max(1, int(available // (200 << 20)))
-    )
-    games = args.games_per_actor or min(
-        128 if gpu or tpu else 8, max(4, (3 * infer + actors - 1) // actors)
-    )
-    # Estimate per-game tree + history from the search budget and cap.
-    game_bytes = (cfg["visits"] + 1) * 6500 + cfg["plies"] * 650
-    if args.games_per_actor is None:
-        games = max(1, min(games, int(available * 0.6 / actors / game_bytes)))
+    if engine == "fortran":
+        threads = getattr(args, "threads", None) or cpu
+        actors = args.actors or 3
+        games = args.games_per_actor or min(1024, infer)
+        game_bytes = max(512, 2 * cfg["visits"] + 64) * 36 * 24 + cfg["plies"] * 1400 + 32768
+        if args.games_per_actor is None:
+            games = max(1, min(games, int(available * 0.6 / actors / game_bytes)))
+    else:
+        threads = 1
+        actors = args.actors or min(
+            48 if gpu or tpu else 2, max(1, cpu - 2), max(1, int(available // (200 << 20)))
+        )
+        games = args.games_per_actor or min(
+            128 if gpu or tpu else 8, max(4, (3 * infer + actors - 1) // actors)
+        )
+        # Estimate per-game tree + history from the search budget and cap.
+        game_bytes = (cfg["visits"] + 1) * 6500 + cfg["plies"] * 650
+        if args.games_per_actor is None:
+            games = max(1, min(games, int(available * 0.6 / actors / game_bytes)))
     gpu_name = torch.cuda.get_device_name(device) if gpu else ("TPU" if tpu else "CPU")
     vram = f"{free / GIB:.1f}" if gpu else "n/a"
     print(
-        f"hardware={gpu_name} cuda={torch.version.cuda} dtype={dtype} cpu_quota={cpu} "
-        f"ram_free_GiB={ram / GIB:.1f} vram_free_GiB={vram} actors={actors} games/actor={games} "
+        f"hardware={gpu_name} cuda={torch.version.cuda} dtype={dtype} engine={engine} threads={threads} "
+        f"cpu_quota={cpu} ram_free_GiB={ram / GIB:.1f} vram_free_GiB={vram} actors={actors} games/actor={games} "
         f"parallel_games={actors * games} inference_cap={infer} microbatch={micro} effective_batch={effective}",
         flush=True,
     )
     return actors, games, infer, micro
 
 
-def cpu_benchmark_layout(args, cfg):
+def cpu_benchmark_layout(args, cfg, engine="python"):
     cpu, ram = host_limits()
     available = ram - (400 << 20)
     if available < 64 << 20:
         raise RuntimeError("insufficient free host RAM for CPU benchmark")
     cap = args.inference_batch or 512
-    actors = args.actors or min(
-        64, max(1, cpu - (2 if cpu > 4 else 1)), max(1, int(available // (200 << 20)))
-    )
-    games = args.games_per_actor or min(128, max(8, (3 * cap + actors - 1) // actors))
-    game_bytes = (cfg["visits"] + 1) * 6500 + cfg["plies"] * 650
-    if args.games_per_actor is None:
-        games = max(1, min(games, int(available * 0.6 / actors / game_bytes)))
+    if engine == "fortran":
+        threads = getattr(args, "threads", None) or cpu
+        actors = args.actors or 3
+        games = args.games_per_actor or min(1024, cap)
+        game_bytes = max(512, 2 * cfg["visits"] + 64) * 36 * 24 + cfg["plies"] * 1400 + 32768
+        if args.games_per_actor is None:
+            games = max(1, min(games, int(available * 0.6 / actors / game_bytes)))
+    else:
+        threads = 1
+        actors = args.actors or min(
+            64, max(1, cpu - (2 if cpu > 4 else 1)), max(1, int(available // (200 << 20)))
+        )
+        games = args.games_per_actor or min(128, max(8, (3 * cap + actors - 1) // actors))
+        game_bytes = (cfg["visits"] + 1) * 6500 + cfg["plies"] * 650
+        if args.games_per_actor is None:
+            games = max(1, min(games, int(available * 0.6 / actors / game_bytes)))
     print(
-        f"hardware=CPU-benchmark cpu_quota={cpu} ram_free_GiB={ram / GIB:.1f} "
-        f"actors={actors} games/actor={games} parallel_games={actors * games} inference_cap={cap}",
+        f"hardware=CPU-benchmark engine={engine} threads={threads} cpu_quota={cpu} "
+        f"ram_free_GiB={ram / GIB:.1f} actors={actors} games/actor={games} "
+        f"parallel_games={actors * games} inference_cap={cap}",
         flush=True,
     )
     return actors, games, cap

@@ -24,6 +24,17 @@ def arguments():
         action="store_true",
         help="benchmark pure CPU self-play with a mock evaluator (skips GPU, replay, and checkpoints)",
     )
+    p.add_argument(
+        "--engine",
+        choices=["auto", "fortran", "python"],
+        default="auto",
+        help="self-play engine backend (auto uses Fortran bin/libbb_chess.so when built)",
+    )
+    p.add_argument(
+        "--threads",
+        type=int,
+        help="OpenMP threads for Fortran self-play (default uses CPU quota)",
+    )
     p.add_argument("--workdir", type=Path, default=Path("run"))
     p.add_argument("--device", choices=["cuda", "cpu", "tpu"], default="cuda")
     p.add_argument("--dtype", choices=["auto", "fp32", "bf16", "fp16"], default="auto")
@@ -71,6 +82,7 @@ def arguments():
         "games_per_actor",
         "inference_batch",
         "microbatch",
+        "threads",
     ):
         if getattr(args, k) is not None and getattr(args, k) <= 0:
             p.error(f"{k} must be positive")
@@ -117,17 +129,23 @@ def recipe(args, state):
     return cfg
 
 
-def tune_search(args, cfg, evaluator, n, games, cap, stop, deadline, enabled=True):
+def make_actors(engine, n, games, cfg, seeds, threads):
+    from selfplay import Actors, FortranActors
+
+    if engine == "fortran":
+        return FortranActors(n, games, cfg, seeds, threads=threads)
+    return Actors(n, games, cfg, seeds)
+
+
+def tune_search(args, cfg, evaluator, n, games, cap, stop, deadline, enabled=True, engine="python", threads=1):
     if not enabled or not args.tune_seconds or (args.actors and args.games_per_actor):
         return n, games
     import numpy as np
 
-    from selfplay import Actors
-
     layouts = [(n, games)]
     if not args.games_per_actor:
-        layouts.append((n, max(1, games // 2)))
-    if not args.actors:
+        layouts.append((n, max(16 if engine == "fortran" else 1, games // 2)))
+    if not args.actors and engine == "python":
         fewer = max(1, n // 2)
         layouts.append((fewer, games if args.games_per_actor else min(256, n * games // fewer)))
     best, best_rate = layouts[0], 0.0
@@ -135,7 +153,7 @@ def tune_search(args, cfg, evaluator, n, games, cap, stop, deadline, enabled=Tru
         if stop.is_set() or time.monotonic() >= deadline:
             break
         seeds = np.random.default_rng(cfg["seed"]).integers(2**63, size=workers, dtype=np.int64)
-        pool = Actors(workers, slots, cfg, seeds)
+        pool = make_actors(engine, workers, slots, cfg, seeds, threads)
         try:
             seen = set()
             warm_start = None
@@ -184,7 +202,15 @@ def main():
 
     import numpy as np
 
-    from selfplay import Actors
+    from hardware import host_limits
+    from selfplay import fortran_available
+
+    engine = ("fortran" if fortran_available() else "python") if args.engine == "auto" else args.engine
+    if engine == "fortran" and not fortran_available():
+        raise FileNotFoundError(
+            "Fortran engine requested but bin/libbb_chess.so was not found; run ./build.sh"
+        )
+    threads = args.threads or host_limits()[0]
 
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
@@ -199,12 +225,12 @@ def main():
 
             cfg = recipe(args, None)
             rng = np.random.default_rng(cfg["seed"])
-            n, games, cap = cpu_benchmark_layout(args, cfg)
+            n, games, cap = cpu_benchmark_layout(args, cfg, engine=engine)
             evaluator = MockEvaluator(cap)
             learner = BenchmarkLearner(cfg)
             tune_enabled = True
             print(
-                f"start mode=cpu-only-benchmark recipe={json.dumps(cfg, sort_keys=True)}",
+                f"start mode=cpu-only-benchmark engine={engine} recipe={json.dumps(cfg, sort_keys=True)}",
                 flush=True,
             )
         else:
@@ -222,7 +248,9 @@ def main():
             utilization = Utilization(device)
             state = store.load()
             cfg = recipe(args, state)
-            learner = LocalTorchLearner(args, cfg, state, store, device, dtype, layout)
+            learner = LocalTorchLearner(
+                args, cfg, state, store, device, dtype, lambda *a: layout(*a, engine=engine)
+            )
             del state
             n, games, cap = learner.actors, learner.games_per_actor, learner.inference_cap
             rng = learner.rng
@@ -231,15 +259,27 @@ def main():
             print(
                 f"start step={learner.step} games={learner.completed} replay={learner.replay_len} "
                 f"parameters={sum(p.numel() for p in learner.net.parameters())} "
-                f"recipe={json.dumps(cfg, sort_keys=True)}",
+                f"engine={engine} recipe={json.dumps(cfg, sort_keys=True)}",
                 flush=True,
             )
 
         deadline = started + args.seconds if args.seconds else float("inf")
         n, games = tune_search(
-            args, cfg, evaluator, n, games, cap, stop, deadline, enabled=tune_enabled
+            args,
+            cfg,
+            evaluator,
+            n,
+            games,
+            cap,
+            stop,
+            deadline,
+            enabled=tune_enabled,
+            engine=engine,
+            threads=threads,
         )
-        actors = Actors(n, games, cfg, rng.integers(2**63, size=n, dtype=np.int64))
+        actors = make_actors(
+            engine, n, games, cfg, rng.integers(2**63, size=n, dtype=np.int64), threads
+        )
 
         bench_start = last_log = time.monotonic()
         searched = leaves = batches = updates = 0
