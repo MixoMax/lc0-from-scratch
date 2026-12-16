@@ -1,13 +1,22 @@
-"""Plot games per active training hour from cumulative games and checkpoint mtimes."""
+"""Plot estimated active training hours from cumulative games and checkpoint mtimes."""
 import argparse
 from pathlib import Path
 import pickle
 import warnings
 
 import matplotlib.pyplot as plt
-from matplotlib.ticker import FuncFormatter
+from matplotlib.collections import LineCollection
+from matplotlib.colors import Normalize
+from matplotlib.ticker import FuncFormatter, MaxNLocator
 import numpy as np
 from PIL import Image
+
+
+def fmt_num(value, pos=None):
+    for scale, suffix in [(1e9, "B"), (1e6, "M"), (1e3, "K")]:
+        if abs(value) >= scale:
+            return f"{value / scale:.1f}{suffix}"
+    return f"{value:g}"
 
 
 def read_checkpoints(folder):
@@ -93,40 +102,68 @@ def analyze(hours, games, gap_hours=2, spike_factor=5, pauses=None):
 def plot(hours, games, args):
     clock, pauses, raw, clean, _ = analyze(
         hours, games, args.gap_hours, args.spike_factor, args.pause)
-    active = clock(hours)
-    # Each measured rate belongs at the midpoint of its checkpoint interval.
-    # Join the reliable samples across discarded upload artifacts.
-    mid = ((active[:-1] + active[1:]) / 2)[clean]
+    x = clock(hours)
     rates = raw[clean]
-    end = active[-1]
+    low, high = rates.min(), rates.max()
+    constant = np.isclose(low, high)
+    pad = max(0.5, low * 0.01) if constant else 0
+    norm = Normalize(low - pad, high + pad)
+    cmap = plt.get_cmap("viridis")
+    fig, (ax, hist) = plt.subplots(2, 1, figsize=(11, 7.5),
+        gridspec_kw={"height_ratios": [3, 1.4]}, constrained_layout=True)
+
+    # All configuration times are wall hours, measured from checkpoint zero.
     l4 = args.l4_at
     if l4 is None and len(pauses) >= 2:
         l4 = pauses[1][1]
-    switch = min(clock(args.switch_gpu), end)
-    start_l4 = end if l4 is None else min(clock(l4), end)
-    if start_l4 < switch:
-        raise ValueError("Check the inferred GPU order or specify --l4-at in wall hours.")
-    phases = [
-        (0, switch, "RTX 3090", "#C65B12"),
-        (switch, start_l4, "RTX 3060", "#2362AF"),
-        (start_l4, end, "L4", "#008364"),
-    ]
-    fig, ax = plt.subplots(figsize=(11, 4.8), constrained_layout=True)
-    for left, right, name, color in phases:
-        if right <= left:
-            continue
-        # Both adjoining colors share the same interpolated boundary point.
-        x = np.r_[left, mid[(mid > left) & (mid < right)], right]
-        ax.plot(x, np.interp(x, mid, rates), color=color, label=name,
-                lw=1.65, solid_capstyle="round", solid_joinstyle="round")
-    ax.set(xlim=(0, end), xlabel="Active training time (hours)", ylabel="Games per hour")
-    ax.set_title("Training speed by GPU", loc="left", weight="bold", pad=16)
-    ax.legend(loc="lower right", bbox_to_anchor=(1, 1.01), ncol=3, frameon=False)
-    ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:,.0f}" if v >= 100 else f"{v:g}"))
-    ax.set_axisbelow(True)
-    ax.grid(axis="y", color="#E4E9EF", lw=0.7)
-    ax.spines[["top", "right"]].set_visible(False)
-    ax.margins(y=0.1)
+    phases = [(0, "RTX 3090", "#F8E2CD"), (args.switch_gpu, "RTX 3060", "#DDEBF7")]
+    if l4 is not None:
+        phases.append((l4, "L4", "#CDECD9"))
+        print(f"L4 starts at wall hour {l4:.2f}")
+    for i, (start, name, color) in enumerate(phases):
+        stop = phases[i + 1][0] if i + 1 < len(phases) else hours[-1]
+        a, b = clock(start), clock(min(stop, hours[-1]))
+        if b > a:
+            ax.axvspan(a, b, color=color, lw=0, label=name, zorder=0)
+
+    pts = np.column_stack((x, games))
+    segments = np.stack((pts[:-1], pts[1:]), axis=1)
+    line = LineCollection(segments[clean], cmap=cmap, norm=norm, linewidths=2.5)
+    line.set_array(rates)
+    ax.add_collection(line)
+    ax.add_collection(LineCollection(segments[~clean], colors="#657080", linewidths=1.6))
+
+    ax.set(xlim=(0, x[-1]), xlabel="Estimated active training time (hours)",
+           ylabel="Games played", title="Games played over time")
+    ax.margins(y=0.12)
+    ax.yaxis.set_major_formatter(FuncFormatter(fmt_num))
+    ax.grid(alpha=0.2)
+    ax.legend(loc="upper left", ncol=3, fontsize=8, framealpha=0.95)
+    cb = fig.colorbar(line, ax=ax, ticks=[low] if constant else np.linspace(low, high, 5),
+                      format=FuncFormatter(fmt_num))
+    cb.set_label("Games per hour")
+
+    bins = 1 if constant else min(20, max(2, int(np.ceil(np.sqrt(len(rates))))))
+    counts, edges = np.histogram(rates, bins=bins, range=(norm.vmin, norm.vmax))
+    centers = (edges[:-1] + edges[1:]) / 2
+    hist.bar(centers, counts, width=np.diff(edges)*.95, color=cmap(norm(centers)))
+    hist.set(xlabel="Games per hour", ylabel="Checkpoint intervals", ylim=(0, counts.max()*1.4))
+    hist.xaxis.set_major_formatter(FuncFormatter(fmt_num))
+    hist.yaxis.set_major_locator(MaxNLocator(integer=True))
+    peaks = []
+    for count in np.unique(counts[counts > 0])[::-1]:
+        for i, j in runs(counts == count):
+            if (i and counts[i-1] > count) or (j < bins and counts[j] > count):
+                continue
+            center = (edges[i] + edges[j]) / 2
+            if any(abs(center - p) < .16 * (norm.vmax - norm.vmin) for p in peaks):
+                continue
+            label = fmt_num(low) if constant else f"{fmt_num(edges[i])}–{fmt_num(edges[j])}"
+            hist.annotate(label, (center, count), xytext=(0, 5), textcoords="offset points",
+                          ha="center", fontsize=8)
+            peaks.append(center)
+            if len(peaks) == 3:
+                return fig
     return fig
 
 
@@ -140,7 +177,7 @@ def main():
     parser.add_argument("--gap-hours", type=float, default=2, help="Minimum inferred idle hours")
     parser.add_argument("--spike-factor", type=float, default=5, help="Multiple of median games/h")
     parser.add_argument("--output", type=Path, default=Path(
-        "/mnt/photos/checkpoints/run-3m/plots/games_per_hour.png"))
+        "/mnt/photos/checkpoints/run-3m/plots/games_played_over_time.png"))
     args = parser.parse_args()
     if args.gap_hours <= 0 or args.spike_factor <= 1 or args.switch_gpu < 0:
         parser.error("Use positive gap hours, spike factor > 1 and nonnegative switch time.")
