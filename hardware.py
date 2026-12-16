@@ -7,10 +7,8 @@ import time
 from pathlib import Path
 
 import psutil
-import torch
 
 from encoding import N_ACTIONS, STATE_BYTES
-from network import legal_logits
 
 GIB = 1024**3
 
@@ -48,6 +46,8 @@ def cpu_supports_bf16():
     return True
 
 def configure_device(name, dtype):
+    import torch
+
     if name == "tpu":
         if dtype not in ("auto", "bf16", "fp32"):
             raise ValueError("TPU training supports --dtype bf16 or fp32")
@@ -83,21 +83,26 @@ def configure_device(name, dtype):
             raise RuntimeError(
                 "PyTorch could not execute on this GPU; check the wheel architecture and driver"
             ) from exc
-    if device.type == "cpu":
-        dtype = "bf16" if dtype == "auto" and cpu_supports_bf16() else "fp32"
-    else:
-        if dtype not in ("auto", "fp32"):
-            raise ValueError("CPU smoke mode uses FP32")
-        dtype = "fp32"
+    elif device.type == "cpu":
+        if dtype == "auto":
+            dtype = "bf16" if cpu_supports_bf16() else "fp32"
+        elif dtype not in ("bf16", "fp32"):
+            raise ValueError("CPU mode supports --dtype bf16 or fp32")
     return device, {"bf16": torch.bfloat16, "fp16": torch.float16, "fp32": torch.float32}[dtype]
 
 
 def amp(device, dtype):
+    import torch
+
     return torch.autocast(device.type, dtype=dtype, enabled=dtype != torch.float32)
 
 
 def probe(net, device, dtype, training, limit):
     """Measure candidate sizes using real layers, packed inputs, and both heads."""
+    import torch
+
+    from network import legal_logits
+
     best_n, best_rate = None, 0
     model = copy.deepcopy(net).train(training)
     sizes = [2**i for i in range(limit.bit_length()) if 2**i <= limit]
@@ -146,6 +151,8 @@ def probe(net, device, dtype, training, limit):
 
 
 def layout(args, cfg, net, device, dtype):
+    import torch
+
     cpu, ram = host_limits()
     gpu = device.type == "cuda"
     free = torch.cuda.mem_get_info(device)[0] if gpu else 0
@@ -189,6 +196,27 @@ def layout(args, cfg, net, device, dtype):
     return actors, games, infer, micro
 
 
+def cpu_benchmark_layout(args, cfg):
+    cpu, ram = host_limits()
+    available = ram - (400 << 20)
+    if available < 64 << 20:
+        raise RuntimeError("insufficient free host RAM for CPU benchmark")
+    cap = args.inference_batch or 512
+    actors = args.actors or min(
+        64, max(1, cpu - (2 if cpu > 4 else 1)), max(1, int(available // (200 << 20)))
+    )
+    games = args.games_per_actor or min(128, max(8, (3 * cap + actors - 1) // actors))
+    game_bytes = (cfg["visits"] + 1) * 6500 + cfg["plies"] * 650
+    if args.games_per_actor is None:
+        games = max(1, min(games, int(available * 0.6 / actors / game_bytes)))
+    print(
+        f"hardware=CPU-benchmark cpu_quota={cpu} ram_free_GiB={ram / GIB:.1f} "
+        f"actors={actors} games/actor={games} parallel_games={actors * games} inference_cap={cap}",
+        flush=True,
+    )
+    return actors, games, cap
+
+
 class Utilization:
     """Average NVML device-busy samples over each reporting interval."""
 
@@ -204,6 +232,8 @@ class Utilization:
             self.thread.start()
 
     def _run(self, device):
+        import torch
+
         while not self.stop.is_set():
             try:
                 pct = torch.cuda.utilization(device)
