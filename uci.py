@@ -72,20 +72,15 @@ def limits(tokens, turn):
 def load_predictor(args):
     import torch
     from hardware import configure_device
-    from network import ChessNet
+    from network import load_model_from_checkpoint
 
     torch.set_num_threads(args.threads)
     torch.set_num_interop_threads(args.x_threads or 1)
     device, dtype = configure_device(args.device, "auto")
     state = torch.load(args.checkpoint, map_location="cpu", weights_only=True)
-    if state.get("format") != 1:
-        raise ValueError("expected a format-1 trainer or distillation checkpoint")
-    architecture = state.get("architecture")
-    if architecture is None:
-        cfg = state["config"]
-        architecture = {"width": cfg["width"], "blocks": cfg["blocks"]}
-    net = ChessNet(**architecture)
-    net.load_state_dict(state["model"])
+    if state.get("format") not in (1, 2):
+        raise ValueError(f"expected a format-1 or format-2 checkpoint, got {state.get('format')}")
+    net, _cfg, _arch = load_model_from_checkpoint(state, device=None)
     predictor = Predictor(net.eval().to(device, memory_format=torch.channels_last), device, dtype)
     # Warm the root evaluation before announcing UCI readiness.
     from encoding import encode, move_ids
@@ -155,7 +150,7 @@ def protocol(config):
     active = False
     batch_size = config.x_batch or DEFAULT_BATCH_SIZE
     started = None
-    deadline = node_limit = None
+    deadline = node_limit = depth_limit = None
     best, nodes = "0000", 0
     fd = sys.stdin.fileno()
     pending = bytearray()
@@ -261,7 +256,7 @@ def protocol(config):
                 active = True
                 deadline = None if seconds is None else started + seconds
                 if not moves or (len(moves) == 1 and config.x_visits is None) or seconds == 0:
-                    if deadline is not None or node_limit is not None:
+                    if deadline is not None or node_limit is not None or depth_limit is not None:
                         finish()
                 else:
                     initialize()

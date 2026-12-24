@@ -3,7 +3,8 @@
 # Override the compiler with:  FC=ifx ./build.sh
 set -e
 FC=${FC:-gfortran}
-FFLAGS="-O3 -std=f2008 -fwrapv -Wno-unused-dummy-argument -march=native -flto -fopenmp -fno-stack-check -fno-stack-protector -ffree-line-length-none"
+ARCH_FLAGS=${ARCH_FLAGS:--march=native}
+FFLAGS="-O3 -std=f2008 -fwrapv -Wno-unused-dummy-argument $ARCH_FLAGS -flto -fopenmp -fno-stack-check -fno-stack-protector -ffree-line-length-none"
 
 mkdir -p bin
 MODFLAG=""

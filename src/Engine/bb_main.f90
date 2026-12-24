@@ -8,8 +8,10 @@ module bb_main
     private
 
     public :: f_init_engine
-    public :: f_pool_create, f_pool_destroy, f_pool_step_slot, f_pool_accept_slot
-    public :: f_pool_finished_meta, f_pool_copy_finished
+    public :: f_pool_create, f_pool_create_v2, f_pool_destroy
+    public :: f_pool_step_slot, f_pool_step_slot_nhwc, f_pool_accept_slot
+    public :: f_pool_finished_meta, f_pool_copy_finished, f_pool_copy_finished_v2
+    public :: f_unpack_states_nhwc
     public :: f_test_perft, f_test_action_id, f_test_play_and_encode
 
 contains
@@ -29,6 +31,24 @@ contains
         f_pool_create = c_loc(pool)
     end function f_pool_create
 
+    type(c_ptr) function f_pool_create_v2(n_slots, games_per_slot, visits, fast_visits, full_prob, &
+                                          forced_k, leaves_per_game, plies, n_threads, seed) &
+                                          bind(C, name="f_pool_create_v2")
+        integer(c_int32_t), value :: n_slots, games_per_slot, visits, fast_visits
+        real(c_float), value :: full_prob, forced_k
+        integer(c_int32_t), value :: leaves_per_game, plies, n_threads
+        integer(c_int64_t), value :: seed
+        type(SelfPlayPool), pointer :: pool
+
+        allocate(pool)
+        call pool_create_v2(pool, int(n_slots, int32), int(games_per_slot, int32), &
+                            int(visits, int32), int(fast_visits, int32), &
+                            real(full_prob, real32), real(forced_k, real32), &
+                            int(leaves_per_game, int32), int(plies, int32), &
+                            int(n_threads, int32), int(seed, int64))
+        f_pool_create_v2 = c_loc(pool)
+    end function f_pool_create_v2
+
     subroutine f_pool_destroy(pool_ptr) bind(C, name="f_pool_destroy")
         type(c_ptr), value :: pool_ptr
         type(SelfPlayPool), pointer :: pool
@@ -46,11 +66,12 @@ contains
         type(SelfPlayPool), pointer :: pool
         integer(c_int8_t), pointer :: states(:, :)
         integer(c_int16_t), pointer :: ids(:, :)
-        integer(int32) :: widest, searched, n_finished
+        integer(int32) :: batch, widest, searched, n_finished
 
         call c_f_pointer(pool_ptr, pool)
-        call c_f_pointer(states_ptr, states, [STATE_BYTES, pool%games_per_slot])
-        call c_f_pointer(ids_ptr, ids, [MAX_LEGAL, pool%games_per_slot])
+        batch = pool%games_per_slot * pool%leaves_per_game
+        call c_f_pointer(states_ptr, states, [STATE_BYTES, batch])
+        call c_f_pointer(ids_ptr, ids, [MAX_LEGAL, batch])
 
         call pool_step_slot(pool, int(slot_idx, int32) + 1, states, ids, widest, searched, n_finished)
         widest_out = int(widest, c_int32_t)
@@ -58,15 +79,38 @@ contains
         n_finished_out = int(n_finished, c_int32_t)
     end subroutine f_pool_step_slot
 
+    subroutine f_pool_step_slot_nhwc(pool_ptr, slot_idx, nhwc_ptr, ids_ptr, widest_out, searched_out, n_finished_out) bind(C, name="f_pool_step_slot_nhwc")
+        type(c_ptr), value :: pool_ptr, nhwc_ptr, ids_ptr
+        integer(c_int32_t), value :: slot_idx
+        integer(c_int32_t), intent(out) :: widest_out, searched_out, n_finished_out
+
+        type(SelfPlayPool), pointer :: pool
+        integer(c_int8_t), pointer :: nhwc(:, :, :, :)
+        integer(c_int16_t), pointer :: ids(:, :)
+        integer(int32) :: batch, widest, searched, n_finished
+
+        call c_f_pointer(pool_ptr, pool)
+        batch = pool%games_per_slot * pool%leaves_per_game
+        call c_f_pointer(nhwc_ptr, nhwc, [64, 8, 8, batch])
+        call c_f_pointer(ids_ptr, ids, [MAX_LEGAL, batch])
+
+        call pool_step_slot_nhwc(pool, int(slot_idx, int32) + 1, nhwc, ids, widest, searched, n_finished)
+        widest_out = int(widest, c_int32_t)
+        searched_out = int(searched, c_int32_t)
+        n_finished_out = int(n_finished, c_int32_t)
+    end subroutine f_pool_step_slot_nhwc
+
     subroutine f_pool_accept_slot(pool_ptr, slot_idx, answers_ptr) bind(C, name="f_pool_accept_slot")
         type(c_ptr), value :: pool_ptr, answers_ptr
         integer(c_int32_t), value :: slot_idx
 
         type(SelfPlayPool), pointer :: pool
         real(c_float), pointer :: answers(:, :)
+        integer(int32) :: batch
 
         call c_f_pointer(pool_ptr, pool)
-        call c_f_pointer(answers_ptr, answers, [MAX_LEGAL + 1, pool%games_per_slot])
+        batch = pool%games_per_slot * pool%leaves_per_game
+        call c_f_pointer(answers_ptr, answers, [MAX_LEGAL + 1, batch])
         call pool_accept_slot(pool, int(slot_idx, int32) + 1, answers)
     end subroutine f_pool_accept_slot
 
@@ -105,6 +149,48 @@ contains
         call c_f_pointer(wdl_ptr, wdl, [3, n_rows])
         call pool_copy_finished(pool, s1, g1, states, ids, visits, wdl)
     end subroutine f_pool_copy_finished
+
+    subroutine f_pool_copy_finished_v2(pool_ptr, slot_idx, game_idx, states_ptr, ids_ptr, visits_ptr, &
+                                         wdl_ptr, q_root_ptr, moves_left_ptr, flags_ptr) &
+                                         bind(C, name="f_pool_copy_finished_v2")
+        type(c_ptr), value :: pool_ptr, states_ptr, ids_ptr, visits_ptr, wdl_ptr
+        type(c_ptr), value :: q_root_ptr, moves_left_ptr, flags_ptr
+        integer(c_int32_t), value :: slot_idx, game_idx
+
+        type(SelfPlayPool), pointer :: pool
+        integer(int32) :: s1, g1, n_rows, width, capped
+        integer(c_int8_t), pointer :: states(:, :), flags(:)
+        integer(c_int16_t), pointer :: ids(:, :), visits(:, :), moves_left(:)
+        real(c_float), pointer :: wdl(:, :), q_root(:)
+
+        call c_f_pointer(pool_ptr, pool)
+        s1 = int(slot_idx, int32) + 1
+        g1 = int(game_idx, int32) + 1
+        call pool_finished_meta(pool, s1, g1, n_rows, width, capped)
+        call c_f_pointer(states_ptr, states, [STATE_BYTES, n_rows])
+        call c_f_pointer(ids_ptr, ids, [width, n_rows])
+        call c_f_pointer(visits_ptr, visits, [width, n_rows])
+        call c_f_pointer(wdl_ptr, wdl, [3, n_rows])
+        call c_f_pointer(q_root_ptr, q_root, [n_rows])
+        call c_f_pointer(moves_left_ptr, moves_left, [n_rows])
+        call c_f_pointer(flags_ptr, flags, [n_rows])
+        call pool_copy_finished_v2(pool, s1, g1, states, ids, visits, wdl, q_root, moves_left, flags)
+    end subroutine f_pool_copy_finished_v2
+
+    subroutine f_unpack_states_nhwc(n, packed_ptr, nhwc_ptr) bind(C, name="f_unpack_states_nhwc")
+        integer(c_int32_t), value :: n
+        type(c_ptr), value :: packed_ptr, nhwc_ptr
+
+        integer(int32) :: n_i
+        integer(c_int8_t), pointer :: packed(:, :)
+        integer(c_int8_t), pointer :: nhwc(:, :, :, :)
+
+        n_i = int(n, int32)
+        if (n_i <= 0) return
+        call c_f_pointer(packed_ptr, packed, [STATE_BYTES, n_i])
+        call c_f_pointer(nhwc_ptr, nhwc, [64, 8, 8, n_i])
+        call unpack_states_nhwc(n_i, packed, nhwc)
+    end subroutine f_unpack_states_nhwc
 
     ! --- Parity / test exports ---
 

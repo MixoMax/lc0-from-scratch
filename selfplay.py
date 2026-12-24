@@ -80,9 +80,95 @@ def load_fortran_lib():
             ]
             lib.f_pool_copy_finished.restype = None
 
+            # Optional v2 symbols (present after rebuilding with v2 Fortran backend).
+            if hasattr(lib, "f_pool_create_v2"):
+                lib.f_pool_create_v2.argtypes = [
+                    ctypes.c_int32,
+                    ctypes.c_int32,
+                    ctypes.c_int32,
+                    ctypes.c_int32,
+                    ctypes.c_float,
+                    ctypes.c_float,
+                    ctypes.c_int32,
+                    ctypes.c_int32,
+                    ctypes.c_int32,
+                    ctypes.c_int64,
+                ]
+                lib.f_pool_create_v2.restype = ctypes.c_void_p
+
+            if hasattr(lib, "f_pool_step_slot_nhwc"):
+                lib.f_pool_step_slot_nhwc.argtypes = [
+                    ctypes.c_void_p,
+                    ctypes.c_int32,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.POINTER(ctypes.c_int32),
+                    ctypes.POINTER(ctypes.c_int32),
+                    ctypes.POINTER(ctypes.c_int32),
+                ]
+                lib.f_pool_step_slot_nhwc.restype = None
+
+            if hasattr(lib, "f_pool_copy_finished_v2"):
+                lib.f_pool_copy_finished_v2.argtypes = [
+                    ctypes.c_void_p,
+                    ctypes.c_int32,
+                    ctypes.c_int32,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                ]
+                lib.f_pool_copy_finished_v2.restype = None
+
+            if hasattr(lib, "f_unpack_states_nhwc"):
+                lib.f_unpack_states_nhwc.argtypes = [
+                    ctypes.c_int32,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                ]
+                lib.f_unpack_states_nhwc.restype = None
+
             lib.f_init_engine()
             _LIB = lib
     return _LIB
+
+
+def unpack_states_nhwc(packed_u8):
+    """Unpack (n, 332) uint8 states into (n, 8, 8, 64) int8 NHWC planes.
+
+    Uses Fortran f_unpack_states_nhwc when available, with a pure-NumPy fallback.
+    Layout: channels 0..39 = 40 bitboards (0/1), 40..51 = 12 signed int8 scalars,
+    52..63 = zero padding.
+    """
+    import numpy as np
+
+    arr = np.ascontiguousarray(packed_u8, dtype=np.uint8)
+    if arr.ndim == 1:
+        arr = arr[None, :]
+    n = arr.shape[0]
+    out = np.empty((n, 8, 8, 64), dtype=np.int8)
+    if n == 0:
+        return out
+
+    if fortran_available():
+        try:
+            lib = load_fortran_lib()
+        except OSError:
+            lib = None
+        if lib is not None and hasattr(lib, "f_unpack_states_nhwc"):
+            lib.f_unpack_states_nhwc(n, arr.ctypes.data, out.ctypes.data)
+            return out
+
+    # Pure-NumPy fallback matching encoding.py (<40Q12b).
+    bits = np.unpackbits(arr[:, :320].reshape(n, 40, 8), axis=2, bitorder="little")
+    out[:, :, :, :40] = bits.reshape(n, 40, 8, 8).transpose(0, 2, 3, 1).astype(np.int8)
+    scalars = arr[:, 320:332].view(np.int8).reshape(n, 1, 1, 12)
+    out[:, :, :, 40:52] = scalars
+    out[:, :, :, 52:64] = 0
+    return out
 
 
 def collect(queue, actors, games, cap, gather_ms, timeout):
@@ -103,6 +189,7 @@ class Actors:
         from search import actor, shared_views
 
         self.games = games
+        self.rows_per_slot = games
         ctx = mp.get_context("spawn")
         self.queue = ctx.Queue()
         self.procs, self.events, self.views = [], [], []
@@ -139,6 +226,9 @@ class Actors:
             self.close()
             raise
 
+    def notify_slot(self, slot):
+        self.events[slot].set()
+
     def collect(self, cap, gather_ms, timeout):
         return collect(self.queue, len(self.procs), self.games, cap, gather_ms, timeout)
 
@@ -161,31 +251,134 @@ class Actors:
 class FortranActors:
     """Thread-backed OpenMP Fortran self-play pool exposing the Actors interface."""
 
-    def __init__(self, n_slots, games, cfg, seeds, threads=1):
+    def __init__(
+        self,
+        n_slots,
+        games,
+        cfg,
+        seeds,
+        threads=1,
+        leaves_per_game=1,
+        fast_visits=None,
+        full_prob=1.0,
+        forced_playouts_k=0.0,
+        nhwc_mode=False,
+        v2=False,
+    ):
         import numpy as np
 
         from encoding import MAX_LEGAL, STATE_BYTES
 
+        visits = int(cfg["visits"])
+        if visits > 32000:
+            raise ValueError(f"visits must be <= 32000, got {visits}")
+        fast_v = visits if fast_visits is None else int(fast_visits)
+        if fast_v > 32000 or fast_v < 1:
+            raise ValueError(f"fast_visits must be in 1..32000, got {fast_v}")
+        leaves_per_game = int(leaves_per_game)
+        if leaves_per_game < 1:
+            raise ValueError(f"leaves_per_game must be >= 1, got {leaves_per_game}")
+
+        use_v2 = bool(
+            v2
+            or nhwc_mode
+            or leaves_per_game > 1
+            or fast_v != visits
+            or float(forced_playouts_k) > 0.0
+        )
+
         self.n_slots = n_slots
         self.games = games
+        self.leaves_per_game = leaves_per_game
+        self.rows_per_slot = games * leaves_per_game
+        self.nhwc_mode = bool(nhwc_mode)
+        self.v2 = use_v2
         self._lib = load_fortran_lib()
+
+        if use_v2:
+            for sym in ("f_pool_create_v2", "f_pool_copy_finished_v2"):
+                if not hasattr(self._lib, sym):
+                    raise RuntimeError(
+                        f"libbb_chess.so is missing {sym}; rebuild with ./build.sh"
+                    )
+        if self.nhwc_mode and not hasattr(self._lib, "f_pool_step_slot_nhwc"):
+            raise RuntimeError(
+                "libbb_chess.so is missing f_pool_step_slot_nhwc; rebuild with ./build.sh"
+            )
+
         self.queue = Queue()
         self.events = [threading.Event() for _ in range(n_slots)]
-        self.views = [
-            (
-                np.empty((games, STATE_BYTES), dtype=np.uint8),
-                np.empty((games, MAX_LEGAL), dtype=np.uint16),
-                np.empty((games, MAX_LEGAL + 1), dtype=np.float32),
+        self._any_ready = threading.Event()
+        self._ready_lock = threading.Lock()
+        self._slot_ready = [False] * n_slots
+
+        if self.nhwc_mode:
+            self.views = [
+                (
+                    np.empty((self.rows_per_slot, 8, 8, 64), dtype=np.int8),
+                    np.empty((self.rows_per_slot, MAX_LEGAL), dtype=np.uint16),
+                    np.empty((self.rows_per_slot, MAX_LEGAL + 1), dtype=np.float32),
+                )
+                for _ in range(n_slots)
+            ]
+        else:
+            self.views = [
+                (
+                    np.empty((self.rows_per_slot, STATE_BYTES), dtype=np.uint8),
+                    np.empty((self.rows_per_slot, MAX_LEGAL), dtype=np.uint16),
+                    np.empty((self.rows_per_slot, MAX_LEGAL + 1), dtype=np.float32),
+                )
+                for _ in range(n_slots)
+            ]
+
+        if use_v2:
+            self._pool = self._lib.f_pool_create_v2(
+                n_slots,
+                games,
+                visits,
+                fast_v,
+                float(full_prob),
+                float(forced_playouts_k),
+                leaves_per_game,
+                int(cfg["plies"]),
+                int(threads),
+                int(seeds[0]),
             )
-            for _ in range(n_slots)
-        ]
-        self._pool = self._lib.f_pool_create(
-            n_slots, games, cfg["visits"], cfg["plies"], threads, int(seeds[0])
-        )
+        else:
+            self._pool = self._lib.f_pool_create(
+                n_slots,
+                games,
+                visits,
+                int(cfg["plies"]),
+                int(threads),
+                int(seeds[0]),
+            )
         self._stop = threading.Event()
         self._error = None
         self._thread = threading.Thread(target=self._run, daemon=True, name="fortran-selfplay")
         self._thread.start()
+
+    def notify_slot(self, slot):
+        """Mark a slot's evaluator output buffer ready and wake the actor thread immediately."""
+        with self._ready_lock:
+            self._slot_ready[slot] = True
+            self._any_ready.set()
+
+    def _consume_ready(self, slot):
+        with self._ready_lock:
+            ready = self._slot_ready[slot] or self.events[slot].is_set()
+            if ready:
+                self._slot_ready[slot] = False
+                self.events[slot].clear()
+            return ready
+
+    def _wait_any_ready(self, needs_accept, timeout=0.01):
+        with self._ready_lock:
+            for slot in range(self.n_slots):
+                if needs_accept[slot] and (self._slot_ready[slot] or self.events[slot].is_set()):
+                    return
+            self._any_ready.clear()
+        self._any_ready.wait(timeout=timeout)
 
     def _run(self):
         import numpy as np
@@ -199,6 +392,7 @@ class FortranActors:
         w = ctypes.c_int32()
         cap = ctypes.c_int32()
         needs_accept = [False] * self.n_slots
+        step_fn = self._lib.f_pool_step_slot_nhwc if self.nhwc_mode else self._lib.f_pool_step_slot
 
         try:
             while not self._stop.is_set():
@@ -207,16 +401,15 @@ class FortranActors:
                     if self._stop.is_set():
                         break
                     if needs_accept[slot]:
-                        if not self.events[slot].is_set():
+                        if not self._consume_ready(slot):
                             continue
-                        self.events[slot].clear()
                         self._lib.f_pool_accept_slot(
                             self._pool, slot, self.views[slot][2].ctypes.data
                         )
                         needs_accept[slot] = False
 
                     xs, ids, _ = self.views[slot]
-                    self._lib.f_pool_step_slot(
+                    step_fn(
                         self._pool,
                         slot,
                         xs.ctypes.data,
@@ -240,31 +433,47 @@ class FortranActors:
                         f_ids = np.empty((n_rows, width), dtype=np.uint16)
                         vis = np.empty((n_rows, width), dtype=np.uint16)
                         wdl = np.empty((n_rows, 3), dtype=np.float32)
-                        self._lib.f_pool_copy_finished(
-                            self._pool,
-                            slot,
-                            g,
-                            st.ctypes.data,
-                            f_ids.ctypes.data,
-                            vis.ctypes.data,
-                            wdl.ctypes.data,
-                        )
-                        finished.append((st, f_ids, vis, wdl, bool(cap.value)))
+                        if self.v2:
+                            q_root = np.empty(n_rows, dtype=np.float32)
+                            moves_left = np.empty(n_rows, dtype=np.uint16)
+                            flags = np.empty(n_rows, dtype=np.uint8)
+                            self._lib.f_pool_copy_finished_v2(
+                                self._pool,
+                                slot,
+                                g,
+                                st.ctypes.data,
+                                f_ids.ctypes.data,
+                                vis.ctypes.data,
+                                wdl.ctypes.data,
+                                q_root.ctypes.data,
+                                moves_left.ctypes.data,
+                                flags.ctypes.data,
+                            )
+                            finished.append(
+                                (st, f_ids, vis, wdl, bool(cap.value), q_root, moves_left, flags)
+                            )
+                        else:
+                            self._lib.f_pool_copy_finished(
+                                self._pool,
+                                slot,
+                                g,
+                                st.ctypes.data,
+                                f_ids.ctypes.data,
+                                vis.ctypes.data,
+                                wdl.ctypes.data,
+                            )
+                            finished.append((st, f_ids, vis, wdl, bool(cap.value)))
                     needs_accept[slot] = True
                     self.queue.put((slot, widest.value, searched.value, finished))
                     progressed = True
 
                 if not progressed and not self._stop.is_set():
-                    # Wait briefly on the oldest pending slot before re-scanning.
-                    for slot in range(self.n_slots):
-                        if needs_accept[slot]:
-                            self.events[slot].wait(timeout=0.01)
-                            break
+                    self._wait_any_ready(needs_accept, timeout=0.01)
         except BaseException as exc:
             self._error = exc
 
     def collect(self, cap, gather_ms, timeout):
-        return collect(self.queue, self.n_slots, self.games, cap, gather_ms, timeout)
+        return collect(self.queue, self.n_slots, self.rows_per_slot, cap, gather_ms, timeout)
 
     def check(self):
         if self._error is not None:
@@ -274,8 +483,11 @@ class FortranActors:
 
     def close(self):
         self._stop.set()
-        for ev in self.events:
-            ev.set()
+        with self._ready_lock:
+            for i in range(self.n_slots):
+                self._slot_ready[i] = True
+                self.events[i].set()
+            self._any_ready.set()
         if self._thread.is_alive():
             self._thread.join(timeout=10)
         if self._pool:

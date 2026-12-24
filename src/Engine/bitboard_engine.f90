@@ -13,9 +13,10 @@ module bitboard_engine
     public :: generate_legal_moves, make_move, unmake_move
     public :: count_occurrences, has_insufficient_material, is_insufficient_material
     public :: terminal_value, move_to_action_id, fill_move_ids, encode_board
+    public :: unpack_single_state_nhwc, unpack_states_nhwc
     public :: perft
 
-    integer(int32), parameter :: MAX_HIST = 2048
+    integer(int32), parameter :: MAX_HIST = 4096
     integer(int32), parameter :: FLAG_NONE = 0, FLAG_EP = 1, FLAG_CASTLE = 2
 
     type :: Board
@@ -651,6 +652,9 @@ contains
         piece = int(b%piece_on(from_sq), int32)
 
         next_ply = b%ply + 1
+        if (next_ply > MAX_HIST) then
+            error stop "make_move: MAX_HIST exceeded"
+        end if
         b%move_hist(next_ply) = mv
         b%undo_castle(next_ply) = int(b%castle, int8)
         b%undo_ep(next_ply) = int(b%ep_sq, int8)
@@ -1010,6 +1014,46 @@ contains
         state_out(1:320) = transfer(masks, state_out(1:320))
         state_out(321:332) = scalars
     end subroutine encode_board
+
+    subroutine unpack_single_state_nhwc(packed, out_nhwc)
+        integer(int8), intent(in) :: packed(STATE_BYTES)
+        integer(int8), intent(out) :: out_nhwc(64, 8, 8)
+
+        integer(int64) :: masks(40), w
+        integer(int32) :: m, sq, rk, fl
+
+        out_nhwc = 0_int8
+        masks = transfer(packed(1:320), masks)
+        do m = 1, 40
+            w = masks(m)
+            do while (w /= 0_int64)
+                sq = trailz(w)
+                w = iand(w, w - 1_int64)
+                rk = ishft(sq, -3)
+                fl = iand(sq, 7)
+                out_nhwc(m, fl + 1, rk + 1) = 1_int8
+            end do
+        end do
+        do rk = 1, 8
+            do fl = 1, 8
+                out_nhwc(41:52, fl, rk) = packed(321:332)
+            end do
+        end do
+    end subroutine unpack_single_state_nhwc
+
+    subroutine unpack_states_nhwc(n, packed, out_nhwc)
+        integer(int32), intent(in) :: n
+        integer(int8), intent(in) :: packed(STATE_BYTES, n)
+        integer(int8), intent(out) :: out_nhwc(64, 8, 8, n)
+        integer(int32) :: b
+
+        if (n <= 0) return
+        !$omp parallel do if(n >= 16) schedule(static) private(b)
+        do b = 1, n
+            call unpack_single_state_nhwc(packed(:, b), out_nhwc(:, :, :, b))
+        end do
+        !$omp end parallel do
+    end subroutine unpack_states_nhwc
 
     recursive integer(int64) function perft(b, depth) result(nodes)
         type(Board), intent(inout) :: b

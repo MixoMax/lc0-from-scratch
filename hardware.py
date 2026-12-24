@@ -12,6 +12,110 @@ from encoding import N_ACTIONS, STATE_BYTES
 
 GIB = 1024**3
 
+PRESETS = {
+    "v5e": {
+        "arch": "v2",
+        "width": 256,
+        "blocks": 12,
+        "infer_batch": 1024,
+        "batch": 2048,
+        "k_steps": 8,
+        "leaves_per_game": 4,
+        "n_slots": 3,
+        "games_per_actor": 256,
+        "visits": 400,
+        "fast_visits": 64,
+        "full_prob": 0.25,
+        "forced_playouts_k": 2.0,
+        "q_weight": 0.3,
+        "ema_decay": 0.995,
+        "capacity": 2000000,
+        "warm_rows": 16384,
+        "reuse": 4,
+        "lr": 1e-3,
+        "weight_decay": 1e-4,
+        "decay_steps": 500000,
+        "plies": 192,
+        "seed": 1234,
+    },
+    "v6e": {
+        "arch": "v2",
+        "width": 256,
+        "blocks": 20,
+        "infer_batch": 2048,
+        "batch": 4096,
+        "k_steps": 16,
+        "leaves_per_game": 4,
+        "n_slots": 3,
+        "games_per_actor": 512,
+        "visits": 600,
+        "fast_visits": 100,
+        "full_prob": 0.25,
+        "forced_playouts_k": 2.0,
+        "q_weight": 0.3,
+        "ema_decay": 0.995,
+        "capacity": 4000000,
+        "warm_rows": 32768,
+        "reuse": 4,
+        "lr": 1.2e-3,
+        "weight_decay": 1e-4,
+        "decay_steps": 500000,
+        "plies": 192,
+        "seed": 1234,
+    },
+    "legacy": {
+        "arch": "v1",
+        "width": 96,
+        "blocks": 8,
+        "batch": 512,
+        "visits": 128,
+        "fast_visits": 128,
+        "full_prob": 1.0,
+        "forced_playouts_k": 0.0,
+        "q_weight": 0.0,
+        "leaves_per_game": 1,
+        "k_steps": 1,
+        "ema_decay": 0.0,
+        "capacity": 1000000,
+        "warm_rows": 4096,
+        "reuse": 4,
+        "lr": 0.05,
+        "weight_decay": 1e-4,
+        "decay_steps": 500000,
+        "plies": 192,
+        "seed": 1234,
+    },
+}
+
+
+def detect_tpu_profile():
+    """Return TPU preset metadata via JAX if available, or None otherwise."""
+    try:
+        import jax
+    except Exception:
+        return None
+    try:
+        devs = jax.devices()
+    except Exception:
+        return None
+    tpu_devs = [d for d in devs if getattr(d, "platform", "") == "tpu"]
+    if not tpu_devs:
+        return None
+    kind = str(getattr(tpu_devs[0], "device_kind", "") or "")
+    low = kind.lower()
+    if "v6" in low or "trillium" in low:
+        preset = "v6e"
+    elif "v5" in low:
+        preset = "v5e"
+    else:
+        preset = "v5e"
+    return {
+        "preset": preset,
+        "device_kind": kind,
+        "device_count": len(tpu_devs),
+        "is_tpu": True,
+    }
+
 
 def number(path):
     try:
@@ -42,10 +146,11 @@ def host_limits():
             ram = min(ram, max(0, cap - used))
     return cpu, ram
 
+
 def cpu_supports_bf16():
     try:
         import torch
-        # just try to run a bf16 operation and see if it works
+
         x = torch.ones((2, 2), dtype=torch.bfloat16)
         y = torch.ones((2, 2), dtype=torch.bfloat16)
         z = x + y
@@ -168,7 +273,7 @@ def layout(args, cfg, net, device, dtype, engine="python"):
     effective = cfg["batch"]
     tpu = device.type == "xla"
     if tpu:
-        micro = args.microbatch or min(128, effective)
+        micro = args.microbatch or min(256, effective)
     else:
         micro = args.microbatch or (
             probe(net, device, dtype, True, effective) if gpu else min(8, effective)
@@ -176,18 +281,20 @@ def layout(args, cfg, net, device, dtype, engine="python"):
     if micro > effective or effective % micro:
         raise ValueError("--microbatch must divide the checkpoint's effective batch")
     max_infer = 1024 if free >= 32 * GIB else 512
-    default_infer = 64 if tpu else 16
+    default_infer = int(cfg.get("infer_batch", 1024)) if tpu else 16
     infer = args.inference_batch or (probe(net, device, dtype, False, max_infer) if gpu else default_infer)
-    # Reserve room for the learner, ring buffer and a frozen checkpoint snapshot.
-    available = ram - 2.5 * cfg["capacity"] * 1400 - (400 << 20)
+    # Replay uses ~1377 B/row (rounded to 1400 B/row) plus a modest overhead margin.
+    available = ram - 1.15 * cfg["capacity"] * 1400 - (400 << 20)
     if available < 64 << 20:
         raise RuntimeError(
-            "insufficient free host RAM for this replay capacity; reduce --capacity on a new run"
+            f"insufficient free host RAM ({ram / GIB:.1f} GiB) for replay capacity "
+            f"{cfg['capacity']:,}; reduce --capacity on a new run"
         )
     if engine == "fortran":
         threads = getattr(args, "threads", None) or cpu
-        actors = args.actors or 3
-        games = args.games_per_actor or min(1024, infer)
+        actors = args.actors or int(cfg.get("n_slots", 3))
+        default_games = int(cfg.get("games_per_actor", min(1024, infer))) if tpu else min(1024, infer)
+        games = args.games_per_actor or default_games
         game_bytes = max(512, 2 * cfg["visits"] + 64) * 36 * 24 + cfg["plies"] * 1400 + 32768
         if args.games_per_actor is None:
             games = max(1, min(games, int(available * 0.6 / actors / game_bytes)))
@@ -199,7 +306,6 @@ def layout(args, cfg, net, device, dtype, engine="python"):
         games = args.games_per_actor or min(
             128 if gpu or tpu else 8, max(4, (3 * infer + actors - 1) // actors)
         )
-        # Estimate per-game tree + history from the search budget and cap.
         game_bytes = (cfg["visits"] + 1) * 6500 + cfg["plies"] * 650
         if args.games_per_actor is None:
             games = max(1, min(games, int(available * 0.6 / actors / game_bytes)))
@@ -255,7 +361,7 @@ class Utilization:
         self.lock = threading.Lock()
         self.stop = threading.Event()
         self.thread = None
-        if device.type == "cuda":
+        if device is not None and getattr(device, "type", None) == "cuda":
             self.thread = threading.Thread(target=self._run, args=(device,), daemon=True)
             self.thread.start()
 

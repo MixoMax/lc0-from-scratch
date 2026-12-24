@@ -21,20 +21,19 @@ class BaseEvaluator:
         raise NotImplementedError
 
     def serve(self, actors, messages):
-        games = actors.games
-        # Actors already pad every row with N_ACTIONS out to the full shared width.
+        rows_per_slot = getattr(actors, "rows_per_slot", actors.games)
         width = self.a.shape[1] if self.fixed_batch else max(m[1] for m in messages)
-        total = len(messages) * games
+        total = len(messages) * rows_per_slot
+        notify = getattr(actors, "notify_slot", None)
         batches = 0
-        # A single actor may also be larger than the evaluator cap.
         for base in range(0, total, self.cap):
             count = min(self.cap, total - base)
             spans = []
             at = 0
             while at < count:
-                slot, start = divmod(base + at, games)
+                slot, start = divmod(base + at, rows_per_slot)
                 idx = messages[slot][0]
-                n = min(count - at, games - start)
+                n = min(count - at, rows_per_slot - start)
                 src = slice(start, start + n)
                 dst = slice(at, at + n)
                 xs, ids, _ = actors.views[idx]
@@ -44,7 +43,6 @@ class BaseEvaluator:
                 at += n
             rows = self.cap if self.fixed_batch else count
             if count < rows:
-                # Duplicate one valid row. Only real rows are returned to actors.
                 self.s[count:rows] = self.s[count - 1]
                 self.a[count:rows] = self.a[count - 1]
             self.eval_batch(count, width)
@@ -52,8 +50,11 @@ class BaseEvaluator:
                 target = actors.views[idx][2]
                 target[src, :width] = self.y[dst, :width]
                 target[src, -1] = self.y[dst, width]
-                if src.stop == games:
-                    actors.events[idx].set()
+                if src.stop == rows_per_slot:
+                    if notify is not None:
+                        notify(idx)
+                    else:
+                        actors.events[idx].set()
             batches += 1
         return batches
 

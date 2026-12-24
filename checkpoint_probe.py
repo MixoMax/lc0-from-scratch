@@ -44,7 +44,7 @@ def search_position(board, predict, batch, visits):
     unvisited = deque(sorted(edges, key=root.prior.__getitem__, reverse=True))
     while root.total < visits:
         size = min(batch, visits - root.total)
-        mate = visit_batch(scratch, counts, root, predict, unvisited, size)
+        mate, _, _ = visit_batch(scratch, counts, root, predict, unvisited, size)
         if mate is not None:
             return 1.0, root.moves[mate], root
     best = max(edges, key=lambda i: (root.n[i], root.w[i], root.prior[i]))

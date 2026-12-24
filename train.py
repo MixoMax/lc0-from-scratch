@@ -8,6 +8,35 @@ import threading
 import time
 from pathlib import Path
 
+from hardware import PRESETS, detect_tpu_profile
+
+RECIPE = PRESETS["legacy"].copy()
+
+_CLI_TO_CFG = {
+    "arch": "arch",
+    "width": "width",
+    "blocks": "blocks",
+    "batch": "batch",
+    "visits": "visits",
+    "fast_visits": "fast_visits",
+    "full_prob": "full_prob",
+    "forced_playouts": "forced_playouts_k",
+    "leaves_per_game": "leaves_per_game",
+    "q_weight": "q_weight",
+    "k_steps": "k_steps",
+    "ema_decay": "ema_decay",
+    "weight_decay": "weight_decay",
+    "plies": "plies",
+    "capacity": "capacity",
+    "warm_rows": "warm_rows",
+    "reuse": "reuse",
+    "seed": "seed",
+    "lr": "lr",
+    "decay_steps": "decay_steps",
+}
+
+_MUTABLE_ON_RESUME = {"visits", "fast_visits", "full_prob", "forced_playouts_k", "leaves_per_game", "k_steps"}
+
 
 def arguments():
     p = argparse.ArgumentParser(
@@ -20,9 +49,47 @@ def arguments():
     )
     p.add_argument("--local-only", action="store_true", help="explicitly use only the workdir")
     p.add_argument(
+        "--gdrive-dir",
+        type=Path,
+        help="Google Drive directory for persistent checkpoints, replay shards, and XLA cache",
+    )
+    p.add_argument(
+        "--mount-gdrive",
+        action="store_true",
+        help="automatically mount Google Drive in Colab before opening --gdrive-dir",
+    )
+    p.add_argument(
+        "--gdrive-keep",
+        type=int,
+        default=0,
+        help="number of timestamped Drive checkpoints to retain (0 keeps all)",
+    )
+    p.add_argument(
+        "--no-latest-copy",
+        action="store_true",
+        help="skip updating the latest.pt mirror copy on Google Drive",
+    )
+    p.add_argument(
         "--cpu-only-benchmark",
         action="store_true",
-        help="benchmark pure CPU self-play with a mock evaluator (skips GPU, replay, and checkpoints)",
+        help="benchmark pure CPU self-play with a mock evaluator (skips accelerator, replay, and checkpoints)",
+    )
+    p.add_argument(
+        "--tpu-selftest",
+        action="store_true",
+        help="run JAX/PyTorch parity checks and TPU inference/training MFU benchmarks, then exit",
+    )
+    p.add_argument(
+        "--preset",
+        choices=["auto", "v5e", "v6e", "legacy"],
+        default="auto",
+        help="model and training hyperparameter preset (auto picks v5e/v6e on TPU, legacy otherwise)",
+    )
+    p.add_argument(
+        "--backend",
+        choices=["auto", "jax", "torch"],
+        default="auto",
+        help="training/inference backend (auto uses jax on TPU, torch otherwise)",
     )
     p.add_argument(
         "--engine",
@@ -36,7 +103,7 @@ def arguments():
         help="OpenMP threads for Fortran self-play (default uses CPU quota)",
     )
     p.add_argument("--workdir", type=Path, default=Path("run"))
-    p.add_argument("--device", choices=["cuda", "cpu", "tpu"], default="cuda")
+    p.add_argument("--device", choices=["auto", "cuda", "cpu", "tpu"], default="auto")
     p.add_argument("--dtype", choices=["auto", "fp32", "bf16", "fp16"], default="auto")
     p.add_argument(
         "--seconds", type=float, help="wall-time budget for this invocation including startup"
@@ -56,24 +123,51 @@ def arguments():
         help="end-to-end trial duration per actor layout; zero skips",
     )
     p.add_argument(
-        "--actors", type=int, help="CPU search processes (default uses CPU quota and RAM)"
+        "--actors", type=int, help="CPU search processes/slots (default uses preset or CPU quota)"
     )
-    p.add_argument("--games-per-actor", type=int, help="concurrent games in each search process")
+    p.add_argument("--games-per-actor", type=int, help="concurrent games in each search slot")
     p.add_argument(
-        "--inference-batch", type=int, help="cap on evaluator batch (default benchmarks GPU or 512)"
+        "--inference-batch", type=int, help="cap on evaluator batch (default uses preset/probe)"
     )
     p.add_argument("--microbatch", type=int, help="training microbatch (default benchmarks GPU)")
-    for name, desc in RECIPE.items():
-        p.add_argument(
-            "--" + name.replace("_", "-"),
-            type=type(desc),
-            help=f"new-run default {desc}; restored on resume",
-        )
+
+    # Architecture and learning flags (override preset on new runs).
+    p.add_argument("--arch", choices=["v1", "v2"], help="network architecture (restored on resume)")
+    p.add_argument("--width", type=int, help="residual trunk width")
+    p.add_argument("--blocks", type=int, help="number of residual blocks")
+    p.add_argument("--batch", type=int, help="optimizer batch size (power of two)")
+    p.add_argument("--visits", type=int, help="full-search root visits per move (<=32000)")
+    p.add_argument("--fast-visits", type=int, help="fast-search root visits per move (<=32000)")
+    p.add_argument("--full-prob", type=float, help="probability of a full search per move (0..1)")
+    p.add_argument("--forced-playouts", type=float, help="KataGo forced playouts coefficient k")
+    p.add_argument("--leaves-per-game", type=int, help="parallel leaves gathered per game")
+    p.add_argument("--q-weight", type=float, help="Q-value blend weight for WDL target (0..1)")
+    p.add_argument("--k-steps", type=int, help="JAX JIT-fused optimizer steps per dispatch")
+    p.add_argument("--ema-decay", type=float, help="EMA shadow model decay rate (0 disables)")
+    p.add_argument("--weight-decay", type=float, help="decoupled AdamW/SGD weight decay")
+    p.add_argument("--plies", type=int, help="maximum searched plies per self-play game")
+    p.add_argument("--capacity", type=int, help="replay ring buffer capacity in rows")
+    p.add_argument("--warm-rows", type=int, help="minimum replay rows before training starts")
+    p.add_argument("--reuse", type=int, help="training presentations funded per new game row")
+    p.add_argument("--seed", type=int, help="base RNG seed")
+    p.add_argument("--lr", type=float, help="peak learning rate after 100 warmup steps")
+    p.add_argument("--decay-steps", type=int, help="cosine decay horizon in optimizer steps")
+
     args = p.parse_args()
-    if not args.cpu_only_benchmark and not args.local_only and not args.server:
-        p.error("set CHECKPOINT_URL or pass --server or --local-only")
+    if (
+        not args.cpu_only_benchmark
+        and not args.tpu_selftest
+        and not args.local_only
+        and not args.gdrive_dir
+        and not args.server
+    ):
+        p.error("set CHECKPOINT_URL or pass --server, --gdrive-dir, or --local-only")
     if args.cpu_only_benchmark and args.max_steps is not None:
         p.error("--max-steps cannot be used with --cpu-only-benchmark")
+    if args.gdrive_keep < 0:
+        p.error("--gdrive-keep must be nonnegative")
+    if args.mount_gdrive and not args.gdrive_dir:
+        p.error("--mount-gdrive requires --gdrive-dir")
     for k in (
         "seconds",
         "checkpoint_minutes",
@@ -91,49 +185,136 @@ def arguments():
     return args
 
 
-RECIPE = {
-    "width": 96,
-    "blocks": 8,
-    "batch": 512,
-    "visits": 128,
-    "plies": 192,
-    "capacity": 1000000,
-    "warm_rows": 4096,
-    "reuse": 4,
-    "seed": 1234,
-    "lr": 0.05,
-    "decay_steps": 500000,
-}
+def resolve_backend_and_preset(args):
+    tpu_info = None
+    if args.device == "auto" or args.backend == "auto" or args.preset == "auto":
+        if args.device in ("auto", "tpu") or args.backend in ("auto", "jax") or args.tpu_selftest:
+            tpu_info = detect_tpu_profile()
+
+    if args.tpu_selftest:
+        device_name = "tpu" if (args.device == "auto" and tpu_info) else args.device
+        backend = "jax"
+    elif args.device == "auto":
+        if args.backend == "jax" or tpu_info is not None:
+            device_name = "tpu"
+        else:
+            import torch
+
+            device_name = "cuda" if torch.cuda.is_available() else "cpu"
+    else:
+        device_name = args.device
+
+    if args.backend == "auto":
+        backend = "jax" if device_name == "tpu" else "torch"
+    else:
+        backend = args.backend
+
+    if args.preset == "auto":
+        if tpu_info is not None and (backend == "jax" or device_name == "tpu"):
+            preset_name = tpu_info["preset"]
+        elif backend == "jax" or device_name == "tpu":
+            preset_name = "v5e"
+        else:
+            preset_name = "legacy"
+    else:
+        preset_name = args.preset
+
+    return device_name, backend, preset_name
 
 
-def recipe(args, state):
-    cfg = state["config"].copy() if state else RECIPE.copy()
-    for k in RECIPE:
-        value = getattr(args, k)
+def recipe(args, state, preset_name="legacy"):
+    if state:
+        cfg = state["config"].copy()
+        cfg.setdefault("arch", "v2" if state.get("format") == 2 else "v1")
+    else:
+        cfg = PRESETS[preset_name].copy()
+
+    if not state and preset_name == "legacy" and args.arch == "v2":
+        # Avoid applying legacy SGD defaults (lr=0.05) when explicitly opting into v2 AdamW.
+        if args.lr is None:
+            cfg["lr"] = 1e-3
+        if args.ema_decay is None:
+            cfg["ema_decay"] = 0.995
+        if args.q_weight is None:
+            cfg["q_weight"] = 0.3
+
+    for cli_name, cfg_key in _CLI_TO_CFG.items():
+        value = getattr(args, cli_name)
         if value is not None:
-            if state and cfg[k] != value and k != "visits":
+            if state and cfg.get(cfg_key) != value and cfg_key not in _MUTABLE_ON_RESUME:
                 raise ValueError(
-                    f"--{k} changes a saved learning setting ({cfg[k]}); use a separate store for a new run"
+                    f"--{cli_name.replace('_', '-')} changes a saved learning setting "
+                    f"({cfg.get(cfg_key)}); use a separate store for a new run"
                 )
-            cfg[k] = value
-    if any(v <= 0 for k, v in cfg.items() if k != "seed") or cfg["seed"] < 0:
-        raise ValueError("recipe values must be positive and seed nonnegative")
-    if (
-        cfg["warm_rows"] > cfg["capacity"]
-        or cfg["batch"] & (cfg["batch"] - 1)
-        or cfg["visits"] > 32000
-    ):
-        raise ValueError(
-            "warm-rows must fit replay, batch must be a power of two, visits must be <=32000"
-        )
+            cfg[cfg_key] = value
+
+    # Fill backward-compatible defaults for legacy checkpoints or partial presets.
+    cfg.setdefault("arch", "v1")
+    cfg.setdefault("fast_visits", cfg["visits"])
+    cfg.setdefault("full_prob", 1.0)
+    cfg.setdefault("forced_playouts_k", 0.0)
+    cfg.setdefault("leaves_per_game", 1)
+    cfg.setdefault("q_weight", 0.3 if cfg["arch"] == "v2" else 0.0)
+    cfg.setdefault("k_steps", 8 if cfg["arch"] == "v2" else 1)
+    cfg.setdefault("ema_decay", 0.995 if cfg["arch"] == "v2" else 0.0)
+    cfg.setdefault("weight_decay", 1e-4)
+
+    for key in ("width", "blocks", "batch", "visits", "fast_visits", "plies", "capacity", "warm_rows", "reuse", "decay_steps", "leaves_per_game", "k_steps"):
+        if cfg[key] <= 0:
+            raise ValueError(f"{key} must be positive")
+    if cfg["seed"] < 0 or cfg["lr"] <= 0:
+        raise ValueError("seed must be nonnegative and lr must be positive")
+    if cfg["warm_rows"] > cfg["capacity"]:
+        raise ValueError("warm-rows must fit replay capacity")
+    if cfg["batch"] & (cfg["batch"] - 1):
+        raise ValueError("batch must be a power of two")
+    if cfg["visits"] > 32000 or cfg["fast_visits"] > 32000:
+        raise ValueError("visits and fast-visits must be <= 32000")
+    if not (0.0 <= cfg["full_prob"] <= 1.0):
+        raise ValueError("full-prob must be in [0, 1]")
+    if cfg["forced_playouts_k"] < 0.0:
+        raise ValueError("forced-playouts must be nonnegative")
+    if not (0.0 <= cfg["q_weight"] <= 1.0):
+        raise ValueError("q-weight must be in [0, 1]")
+    if not (0.0 <= cfg["ema_decay"] < 1.0):
+        raise ValueError("ema-decay must be in [0, 1)")
+    if cfg["weight_decay"] < 0.0:
+        raise ValueError("weight-decay must be nonnegative")
     return cfg
 
 
-def make_actors(engine, n, games, cfg, seeds, threads):
+def make_remote(args):
+    from checkpoints import GoogleDriveRemote, Remote
+
+    if args.gdrive_dir is not None:
+        return GoogleDriveRemote(
+            args.gdrive_dir,
+            keep=args.gdrive_keep,
+            mirror_latest=not args.no_latest_copy,
+            auto_mount=args.mount_gdrive,
+        )
+    if args.local_only:
+        return None
+    return Remote(args.server, os.getenv("CHECKPOINT_TOKEN"))
+
+
+def make_actors(engine, n, games, cfg, seeds, threads, nhwc_mode=False, v2=False):
     from selfplay import Actors, FortranActors
 
     if engine == "fortran":
-        return FortranActors(n, games, cfg, seeds, threads=threads)
+        return FortranActors(
+            n,
+            games,
+            cfg,
+            seeds,
+            threads=threads,
+            leaves_per_game=int(cfg.get("leaves_per_game", 1)),
+            fast_visits=cfg.get("fast_visits"),
+            full_prob=float(cfg.get("full_prob", 1.0)),
+            forced_playouts_k=float(cfg.get("forced_playouts_k", 0.0)),
+            nhwc_mode=nhwc_mode,
+            v2=v2,
+        )
     return Actors(n, games, cfg, seeds)
 
 
@@ -149,11 +330,12 @@ def tune_search(args, cfg, evaluator, n, games, cap, stop, deadline, enabled=Tru
         fewer = max(1, n // 2)
         layouts.append((fewer, games if args.games_per_actor else min(256, n * games // fewer)))
     best, best_rate = layouts[0], 0.0
+    v2 = cfg.get("arch", "v1") == "v2"
     for workers, slots in dict.fromkeys(layouts):
         if stop.is_set() or time.monotonic() >= deadline:
             break
         seeds = np.random.default_rng(cfg["seed"]).integers(2**63, size=workers, dtype=np.int64)
-        pool = make_actors(engine, workers, slots, cfg, seeds, threads)
+        pool = make_actors(engine, workers, slots, cfg, seeds, threads, nhwc_mode=False, v2=v2)
         try:
             seen = set()
             warm_start = None
@@ -170,7 +352,7 @@ def tune_search(args, cfg, evaluator, n, games, cap, stop, deadline, enabled=Tru
                 if warm_start is None or now - warm_start < 1:
                     continue
                 searches += sum(m[2] for m in msgs)
-                leaves += len(msgs) * slots
+                leaves += len(msgs) * getattr(pool, "rows_per_slot", slots)
                 interval = now - warm_start - 1
                 if interval >= args.tune_seconds:
                     rate = searches / interval
@@ -193,6 +375,207 @@ def tune_search(args, cfg, evaluator, n, games, cap, stop, deadline, enabled=Tru
     return best
 
 
+def run_jax_tpu_loop(args, cfg, state, store, started, stop, engine, threads):
+    import numpy as np
+
+    from checkpoints import GoogleDriveRemote
+    from network_jax import estimate_flops_per_pos, fwd_flops_per_pos
+    from selfplay import unpack_states_nhwc
+    from tpu_engine import BatchPrefetcher, JAXEvaluator, JAXTrainer, configure_tpu_jax
+
+    is_drive = isinstance(store.remote, GoogleDriveRemote)
+    cache_dir = Path(args.workdir) / "xla_cache"
+    if is_drive:
+        n_restored = store.remote.sync_xla_cache_from_drive(cache_dir)
+        if n_restored:
+            print(f"xla_cache restored {n_restored} files from Drive", flush=True)
+
+    device, compute_dtype, profile = configure_tpu_jax(args.workdir, args.dtype)
+    trainer = JAXTrainer(cfg, state, store, device, compute_dtype, profile)
+    del state
+
+    infer_cap = int(args.inference_batch or cfg.get("infer_batch", 1024))
+    n_slots = int(args.actors or cfg.get("n_slots", 3))
+    games = int(args.games_per_actor or cfg.get("games_per_actor", 256))
+    lpg = int(cfg.get("leaves_per_game", 4))
+    key_size = cfg.get("key_size")
+    se_channels = cfg.get("se_channels")
+    est_fwd_flops = fwd_flops_per_pos(cfg["width"], cfg["blocks"], key_size, se_channels)
+    est_train_flops = estimate_flops_per_pos(
+        cfg["width"], cfg["blocks"], key_size, se_channels, train=True
+    )
+
+    evaluator = JAXEvaluator(trainer.ema_params, compute_dtype, infer_cap)
+    use_nhwc = engine == "fortran"
+    actors = prefetcher = None
+    replay_lock = threading.Lock()
+    xla_synced_after_compile = False
+    pending = None
+
+    print(
+        f"start backend=jax device={device} tier={profile['tier']} dtype={compute_dtype} "
+        f"step={trainer.step} games={trainer.completed} replay={trainer.replay_len} "
+        f"parameters={trainer.param_count} engine={engine} threads={threads} "
+        f"slots={n_slots} games/slot={games} leaves/game={lpg} infer_cap={infer_cap} "
+        f"k_steps={trainer.k_steps} recipe={json.dumps(cfg, sort_keys=True)}",
+        flush=True,
+    )
+
+    try:
+        seeds = trainer.rng.integers(2**63, size=n_slots, dtype=np.int64)
+        actors = make_actors(
+            engine, n_slots, games, cfg, seeds, threads, nhwc_mode=use_nhwc, v2=True
+        )
+        prefetcher = BatchPrefetcher(
+            trainer.replay,
+            trainer.rng,
+            cfg["batch"],
+            trainer.k_steps,
+            unpack_fn=unpack_states_nhwc,
+            lock=replay_lock,
+            min_rows=cfg["warm_rows"],
+        ).start()
+
+        last_log = time.monotonic()
+        searched = leaves = batches = updates = 0
+        infer_s = learn_s = idle_s = 0.0
+        last_rows = trainer.total_rows
+        last_games = trainer.completed
+        last_metrics = None
+
+        while not stop.is_set():
+            now = time.monotonic()
+            if (args.seconds and now - started >= args.seconds) or (
+                args.max_steps is not None and trainer.step >= args.max_steps
+            ):
+                break
+            actors.check()
+            trainer.poll()
+            trainer.maybe_save(now, args.checkpoint_minutes)
+
+            wait_s = 0.0 if (pending is not None or trainer.can_train) else 0.05
+            t = time.monotonic()
+            msgs = actors.collect(infer_cap, 0.0, wait_s)
+            idle_s += time.monotonic() - t
+
+            for slot_idx, widest, simulations, finished in msgs:
+                xs, ids, _ = actors.views[slot_idx]
+                t_sub = time.monotonic()
+                new_pending = evaluator.submit(slot_idx, xs, ids[:, :widest])
+                infer_s += time.monotonic() - t_sub
+                if pending is not None:
+                    t_fin = time.monotonic()
+                    evaluator.finish(pending, actors)
+                    infer_s += time.monotonic() - t_fin
+                pending = new_pending
+                rows_n = xs.shape[0]
+                batches += max(1, (rows_n + infer_cap - 1) // infer_cap)
+                leaves += rows_n
+                searched += simulations
+                if finished:
+                    with replay_lock:
+                        trainer.ingest(finished)
+
+            if not msgs and pending is not None:
+                t_fin = time.monotonic()
+                evaluator.finish(pending, actors)
+                infer_s += time.monotonic() - t_fin
+                pending = None
+
+            if trainer.can_train:
+                if pending is not None:
+                    t_fin = time.monotonic()
+                    evaluator.finish(pending, actors)
+                    infer_s += time.monotonic() - t_fin
+                    pending = None
+                t_tr = time.monotonic()
+                super_batch = prefetcher.get()
+                metrics = trainer.train_k_steps(super_batch)
+                learn_s += time.monotonic() - t_tr
+                advanced = int(metrics.get("advanced", 0))
+                updates += advanced
+                last_metrics = metrics
+                if advanced > 0:
+                    evaluator.sync_weights(trainer.ema_params)
+                if is_drive and not xla_synced_after_compile:
+                    n_saved = store.remote.sync_xla_cache_to_drive(cache_dir)
+                    if n_saved:
+                        print(f"xla_cache backed up {n_saved} files to Drive", flush=True)
+                    xla_synced_after_compile = True
+
+            elapsed = time.monotonic() - last_log
+            if elapsed >= args.log_seconds:
+                train_flops = updates * cfg["batch"] * est_train_flops
+                infer_flops = leaves * est_fwd_flops
+                tflops = (train_flops + infer_flops) / max(elapsed, 1e-9) / 1e12
+                mfu_pct = 100.0 * tflops / max(profile["peak_tflops"], 1e-6)
+                stats = {
+                    "step": trainer.step,
+                    "games": trainer.completed,
+                    "capped_games": trainer.capped,
+                    "replay": trainer.replay_len,
+                    "credit": trainer.credit,
+                    "searches_s": round(searched / elapsed, 1),
+                    "leaves_s": round(leaves / elapsed, 1),
+                    "mean_infer_batch": round(leaves / max(1, batches), 1),
+                    "games_h": round((trainer.completed - last_games) * 3600 / elapsed, 1),
+                    "new_rows_s": round((trainer.total_rows - last_rows) / elapsed, 1),
+                    "train_rows_s": round(updates * cfg["batch"] / elapsed, 1),
+                    "infer_wall_pct": round(100 * infer_s / elapsed, 1),
+                    "train_wall_pct": round(100 * learn_s / elapsed, 1),
+                    "actor_wait_pct": round(100 * idle_s / elapsed, 1),
+                    "tflops": round(tflops, 2),
+                    "mfu_pct": round(mfu_pct, 1),
+                }
+                if last_metrics is not None:
+                    for key in ("loss", "pol_loss", "soft_pol_loss", "val_loss", "mlh_loss", "grad_norm", "lr"):
+                        if key in last_metrics:
+                            stats[key] = round(last_metrics[key], 6 if key == "lr" else 4)
+                    if "skipped" in last_metrics:
+                        stats["skipped"] = int(round(last_metrics["skipped"]))
+                print(json.dumps(stats), flush=True)
+                searched = leaves = batches = updates = 0
+                infer_s = learn_s = idle_s = 0.0
+                last_rows, last_games, last_log = (
+                    trainer.total_rows,
+                    trainer.completed,
+                    time.monotonic(),
+                )
+
+        if pending is not None:
+            evaluator.finish(pending, actors)
+            pending = None
+        if prefetcher is not None:
+            prefetcher.stop()
+            prefetcher = None
+        if actors is not None:
+            actors.close()
+            actors = None
+        trainer.poll(wait=True)
+        trainer.save()
+        trainer.poll(wait=True)
+        if is_drive:
+            n_saved = store.remote.sync_xla_cache_to_drive(cache_dir)
+            if n_saved:
+                print(f"xla_cache synced {n_saved} files to Drive", flush=True)
+        print(
+            f"finished at step={trainer.step} games={trainer.completed} rows={trainer.total_rows}",
+            flush=True,
+        )
+    finally:
+        if pending is not None and actors is not None:
+            try:
+                evaluator.finish(pending, actors)
+            except Exception:
+                pass
+        if prefetcher is not None:
+            prefetcher.stop()
+        if actors is not None:
+            actors.close()
+        evaluator.close()
+        trainer.close()
+
+
 def main():
     started = time.monotonic()
     args = arguments()
@@ -204,6 +587,15 @@ def main():
 
     from hardware import host_limits
     from selfplay import fortran_available
+
+    device_name, backend, preset_name = resolve_backend_and_preset(args)
+
+    if args.tpu_selftest:
+        from tpu_engine import run_tpu_selftest
+
+        cfg = recipe(args, None, preset_name=preset_name)
+        run_tpu_selftest(args, cfg)
+        return
 
     engine = ("fortran" if fortran_available() else "python") if args.engine == "auto" else args.engine
     if engine == "fortran" and not fortran_available():
@@ -223,7 +615,7 @@ def main():
             from hardware import cpu_benchmark_layout
             from learner import BenchmarkLearner
 
-            cfg = recipe(args, None)
+            cfg = recipe(args, None, preset_name=preset_name)
             rng = np.random.default_rng(cfg["seed"])
             n, games, cap = cpu_benchmark_layout(args, cfg, engine=engine)
             evaluator = MockEvaluator(cap)
@@ -233,32 +625,41 @@ def main():
                 f"start mode=cpu-only-benchmark engine={engine} recipe={json.dumps(cfg, sort_keys=True)}",
                 flush=True,
             )
+        elif backend == "jax":
+            from checkpoints import Store
+
+            remote = make_remote(args)
+            store = Store(args.workdir, remote)
+            state = store.load()
+            cfg = recipe(args, state, preset_name=preset_name)
+            run_jax_tpu_loop(args, cfg, state, store, started, stop, engine, threads)
+            return
         else:
             import torch
 
-            from checkpoints import Remote, Store
+            from checkpoints import Store
             from evaluator import LocalTorchEvaluator
             from hardware import Utilization, configure_device, layout
             from learner import LocalTorchLearner
 
-            torch.set_num_threads(2 if args.device == "cpu" else 1)
-            device, dtype = configure_device(args.device, args.dtype)
-            remote = None if args.local_only else Remote(args.server, os.getenv("CHECKPOINT_TOKEN"))
+            torch.set_num_threads(2 if device_name == "cpu" else 1)
+            device, dtype = configure_device(device_name, args.dtype)
+            remote = make_remote(args)
             store = Store(args.workdir, remote)
             utilization = Utilization(device)
             state = store.load()
-            cfg = recipe(args, state)
+            cfg = recipe(args, state, preset_name=preset_name)
             learner = LocalTorchLearner(
                 args, cfg, state, store, device, dtype, lambda *a: layout(*a, engine=engine)
             )
             del state
             n, games, cap = learner.actors, learner.games_per_actor, learner.inference_cap
             rng = learner.rng
-            evaluator = LocalTorchEvaluator(learner.net, device, dtype, cap)
+            evaluator = LocalTorchEvaluator(learner.eval_net, device, dtype, cap)
             tune_enabled = device.type == "cuda"
             print(
-                f"start step={learner.step} games={learner.completed} replay={learner.replay_len} "
-                f"parameters={sum(p.numel() for p in learner.net.parameters())} "
+                f"start backend=torch arch={learner.arch} step={learner.step} games={learner.completed} "
+                f"replay={learner.replay_len} parameters={sum(p.numel() for p in learner.net.parameters())} "
                 f"engine={engine} recipe={json.dumps(cfg, sort_keys=True)}",
                 flush=True,
             )
@@ -277,8 +678,16 @@ def main():
             engine=engine,
             threads=threads,
         )
+        v2 = cfg.get("arch", "v1") == "v2"
         actors = make_actors(
-            engine, n, games, cfg, rng.integers(2**63, size=n, dtype=np.int64), threads
+            engine,
+            n,
+            games,
+            cfg,
+            rng.integers(2**63, size=n, dtype=np.int64),
+            threads,
+            nhwc_mode=False,
+            v2=v2,
         )
 
         bench_start = last_log = time.monotonic()
@@ -290,6 +699,7 @@ def main():
         last_games = learner.completed
         last_legal = 0
         loss = None
+        rows_per_slot = getattr(actors, "rows_per_slot", games)
 
         while not stop.is_set():
             now = time.monotonic()
@@ -315,7 +725,7 @@ def main():
                 total_infer_s += dt
                 batches += n_batches
                 total_batches += n_batches
-                n_leaves = len(messages) * games
+                n_leaves = len(messages) * rows_per_slot
                 leaves += n_leaves
                 total_leaves += n_leaves
                 for _, _, simulations, finished in messages:
@@ -329,7 +739,7 @@ def main():
                 if advanced:
                     updates += 1
                 if should_publish:
-                    evaluator.sync_weights(learner.net)
+                    evaluator.sync_weights(learner.eval_net)
                 learn_s += time.monotonic() - t
 
             elapsed = time.monotonic() - last_log
