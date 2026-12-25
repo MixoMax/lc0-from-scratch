@@ -7,6 +7,7 @@ from this file remain importable on CPU-only/PyTorch machines.
 import functools
 import json
 import math
+import os
 import queue
 import threading
 import time
@@ -73,10 +74,13 @@ def _detect_profile(device):
     }
 
 
-def configure_tpu_jax(workdir=None, dtype_name="auto"):
+def configure_tpu_jax(workdir=None, dtype_name="auto", device_name="auto"):
     """Configure persistent XLA cache, select TPU device, and determine compute dtype."""
+    os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = "0"
     import jax
     import jax.numpy as jnp
+
+    from hardware import tpu_in_use_error
 
     if workdir is not None:
         cache_dir = Path(workdir) / "xla_cache"
@@ -91,7 +95,13 @@ def configure_tpu_jax(workdir=None, dtype_name="auto"):
             except Exception:
                 pass
 
-    device = jax.devices()[0]
+    try:
+        device = jax.devices("cpu")[0] if device_name == "cpu" else jax.devices()[0]
+    except Exception as exc:
+        err = tpu_in_use_error(exc)
+        if err is not None:
+            raise err from exc
+        raise
     profile = _detect_profile(device)
     if dtype_name == "fp32":
         compute_dtype = jnp.float32
@@ -680,15 +690,18 @@ class BatchPrefetcher:
 
 def run_tpu_selftest(args, cfg):
     """Verify JAX/PyTorch parity, round-trip bridge, and benchmark infer & train MFU%."""
+    os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = "0"
+    device, compute_dtype, profile = configure_tpu_jax(
+        getattr(args, "workdir", None),
+        getattr(args, "dtype", "auto"),
+        getattr(args, "device", "auto"),
+    )
+
     import jax
     import jax.numpy as jnp
     import torch
 
     from network import ChessNetV2
-
-    device, compute_dtype, profile = configure_tpu_jax(
-        getattr(args, "workdir", None), getattr(args, "dtype", "auto")
-    )
     width = cfg["width"]
     blocks = cfg["blocks"]
     key_size = cfg.get("key_size")

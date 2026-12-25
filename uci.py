@@ -19,6 +19,7 @@ except ImportError as exc:
     print(f"Falling back to python-chess: {exc}", file=sys.stderr)
     import chess
 
+os.environ.setdefault("TORCH_DEVICE_BACKEND_AUTOLOAD", "0")
 from inference import Predictor
 
 

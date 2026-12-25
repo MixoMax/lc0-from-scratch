@@ -2,6 +2,7 @@
 
 import copy
 import os
+import re
 import statistics
 import time
 from pathlib import Path
@@ -88,6 +89,54 @@ PRESETS = {
 }
 
 
+def tpu_in_use_error(exc):
+    """Return an actionable RuntimeError if exc indicates the TPU is locked, else None."""
+    msg = str(exc)
+    low = msg.lower()
+    if (
+        "already in use by process" not in low
+        and "tpu is already in use" not in low
+        and "libtpu_lockfile" not in low
+    ):
+        return None
+    m = re.search(r"pid\s+(\d+)", msg, re.IGNORECASE)
+    pid = int(m.group(1)) if m else None
+    cmdline = ""
+    if pid is not None:
+        try:
+            raw = Path(f"/proc/{pid}/cmdline").read_text(encoding="utf-8", errors="replace")
+            cmdline = raw.replace("\x00", " ").strip()
+        except OSError:
+            cmdline = ""
+
+    if pid == os.getpid():
+        hint = (
+            f"Another TPU library inside this same process (PID {pid}) loaded libtpu.so "
+            "before JAX (for example PyTorch's torch_tpu backend autoloading). "
+            "Set TORCH_DEVICE_BACKEND_AUTOLOAD=0 before importing torch."
+        )
+    elif cmdline and any(tok in cmdline.lower() for tok in ("ipykernel", "colab_kernel", "jupyter")):
+        hint = (
+            f"The Colab/Jupyter notebook kernel (PID {pid}) is holding the exclusive TPU lock "
+            "(for example from calling jax.devices() directly in a notebook cell). "
+            "Restart the runtime (Runtime -> Restart session) before running train.py."
+        )
+    elif pid is not None:
+        proc_desc = f"Process {pid} ({cmdline})" if cmdline else f"Process {pid}"
+        hint = (
+            f"{proc_desc} is holding the exclusive TPU lock. "
+            f"Inspect it with `ps -fp {pid}`, stop it with `kill {pid}` "
+            "(or restart the Colab runtime), and remove /tmp/libtpu_lockfile only if "
+            "that process is no longer running."
+        )
+    else:
+        hint = (
+            "Check which process holds the TPU with `lsof -w /dev/accel0`, "
+            "restart the Colab runtime, or remove a stale /tmp/libtpu_lockfile if no process is using it."
+        )
+    return RuntimeError(f"{msg}\n{hint}")
+
+
 def detect_tpu_profile():
     """Return TPU preset metadata via JAX if available, or None otherwise."""
     try:
@@ -96,7 +145,10 @@ def detect_tpu_profile():
         return None
     try:
         devs = jax.devices()
-    except Exception:
+    except Exception as exc:
+        err = tpu_in_use_error(exc)
+        if err is not None:
+            raise err from exc
         return None
     tpu_devs = [d for d in devs if getattr(d, "platform", "") == "tpu"]
     if not tpu_devs:
@@ -149,6 +201,7 @@ def host_limits():
 
 def cpu_supports_bf16():
     try:
+        os.environ.setdefault("TORCH_DEVICE_BACKEND_AUTOLOAD", "0")
         import torch
 
         x = torch.ones((2, 2), dtype=torch.bfloat16)
@@ -160,6 +213,7 @@ def cpu_supports_bf16():
 
 
 def configure_device(name, dtype):
+    os.environ.setdefault("TORCH_DEVICE_BACKEND_AUTOLOAD", "0")
     import torch
 
     if name == "tpu":

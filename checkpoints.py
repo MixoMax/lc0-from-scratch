@@ -27,6 +27,13 @@ def file_hash(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
+def _import_torch():
+    os.environ.setdefault("TORCH_DEVICE_BACKEND_AUTOLOAD", "0")
+    import torch
+
+    return torch
+
+
 def mount_google_drive(mount_point="/content/drive"):
     """Mount Google Drive in Colab if MyDrive is not already present."""
     mp = Path(mount_point)
@@ -170,7 +177,7 @@ class GoogleDriveRemote:
                     print(f"warning: failed to prune old Drive checkpoint {old.name}: {exc}", flush=True)
 
     def _try_restore_candidate(self, src, dest, expected_sha=None, expected_prefix=None):
-        import torch
+        torch = _import_torch()
 
         tmp = Path(dest).with_suffix(".download")
         try:
@@ -420,7 +427,7 @@ class Remote:
 
 
 def freeze_tensors(obj):
-    import torch
+    torch = _import_torch()
 
     if isinstance(obj, torch.Tensor):
         return obj.detach().to("cpu", copy=True)
@@ -445,7 +452,7 @@ class Store:
         self.pool = ThreadPoolExecutor(max_workers=1)
 
     def load(self, pinned_local=False):
-        import torch
+        torch = _import_torch()
 
         if self.remote and not (pinned_local and self.latest.exists()):
             if isinstance(self.remote, GoogleDriveRemote):
@@ -500,7 +507,7 @@ class Store:
         return True
 
     def _write(self, state, refs, chunks, parent):
-        import torch
+        torch = _import_torch()
 
         from replay import encode_shard
 

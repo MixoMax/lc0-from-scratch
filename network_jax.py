@@ -6,6 +6,7 @@ JAX, Flax, or Optax installed.
 """
 
 import math
+import os
 
 import numpy as np
 
@@ -241,6 +242,7 @@ def unpack_packed_to_nhwc_jax(packed_u8):
 
 
 def _to_torch(arr):
+    os.environ.setdefault("TORCH_DEVICE_BACKEND_AUTOLOAD", "0")
     import torch
 
     return torch.from_numpy(np.ascontiguousarray(arr, dtype=np.float32)).clone()

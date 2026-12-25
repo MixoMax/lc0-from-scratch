@@ -186,10 +186,22 @@ def arguments():
 
 
 def resolve_backend_and_preset(args):
+    if args.cpu_only_benchmark:
+        return "cpu", "torch", ("legacy" if args.preset == "auto" else args.preset)
+
     tpu_info = None
-    if args.device == "auto" or args.backend == "auto" or args.preset == "auto":
-        if args.device in ("auto", "tpu") or args.backend in ("auto", "jax") or args.tpu_selftest:
-            tpu_info = detect_tpu_profile()
+    should_probe_tpu = (
+        args.device in ("auto", "tpu")
+        and (args.tpu_selftest or args.backend != "torch")
+        and (
+            args.device == "auto"
+            or args.backend == "auto"
+            or args.preset == "auto"
+            or args.tpu_selftest
+        )
+    )
+    if should_probe_tpu:
+        tpu_info = detect_tpu_profile()
 
     if args.tpu_selftest:
         device_name = "tpu" if (args.device == "auto" and tpu_info) else args.device
@@ -390,7 +402,9 @@ def run_jax_tpu_loop(args, cfg, state, store, started, stop, engine, threads):
         if n_restored:
             print(f"xla_cache restored {n_restored} files from Drive", flush=True)
 
-    device, compute_dtype, profile = configure_tpu_jax(args.workdir, args.dtype)
+    device, compute_dtype, profile = configure_tpu_jax(
+        args.workdir, args.dtype, device_name=args.device
+    )
     trainer = JAXTrainer(cfg, state, store, device, compute_dtype, profile)
     del state
 
@@ -582,6 +596,9 @@ def main():
     # Spawned actors only import NumPy and chess; each uses one CPU thread.
     for var in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
         os.environ[var] = "1"
+    # Prevent PyTorch 2.5+ from autoloading torch_tpu (PrivateUse1) during CPU checkpoint I/O
+    # or parity checks, which otherwise competes with JAX / torch_xla for libtpu.so.
+    os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = "0"
 
     import numpy as np
 
