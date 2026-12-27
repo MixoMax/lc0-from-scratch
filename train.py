@@ -35,7 +35,15 @@ _CLI_TO_CFG = {
     "decay_steps": "decay_steps",
 }
 
-_MUTABLE_ON_RESUME = {"visits", "fast_visits", "full_prob", "forced_playouts_k", "leaves_per_game", "k_steps"}
+_MUTABLE_ON_RESUME = {
+    "visits",
+    "fast_visits",
+    "full_prob",
+    "forced_playouts_k",
+    "leaves_per_game",
+    "k_steps",
+    "capacity",
+}
 
 
 def arguments():

@@ -5,3 +5,5 @@ checkpoints.token
 bin/
 *.mod
 *.png
+/checkpoints
+latest.pt

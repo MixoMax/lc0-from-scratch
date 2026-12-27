@@ -1,0 +1,7296 @@
+{
+  "checkpoint": "/mnt/c/Users/linush/Documents/GitHub/lc0-from-scratch/latest.pt",
+  "benchmark_file": "/mnt/c/Users/linush/Documents/GitHub/lc0-from-scratch/benchmark/student_benchmark_1000_2000_3000_each_20.csv",
+  "engine_command": [
+    "/usr/bin/python3",
+    "/mnt/c/Users/linush/Documents/GitHub/lc0-from-scratch/uci.py",
+    "/mnt/c/Users/linush/Documents/GitHub/lc0-from-scratch/latest.pt",
+    "--engine",
+    "fortran",
+    "--x-threads",
+    "8",
+    "--x-visits",
+    "300",
+    "--x-batch",
+    "8"
+  ],
+  "movetime": 9999.0,
+  "top_k": 3,
+  "stop_on_fail": false,
+  "score": 34,
+  "total_puzzles": 60,
+  "alt_mates": 0,
+  "summary": {
+    "n_moves": 138,
+    "top1_hits": 104,
+    "top1_acc": 0.7536231884057971,
+    "top3_hits": 115,
+    "top3_acc": 0.8333333333333334,
+    "mrr": 0.8160763114161957,
+    "expected_puzzles_solved": 28.745221526149773,
+    "expected_puzzle_solve_rate": 0.47908702543582954,
+    "avg_correct_prob": 0.6663280942028985,
+    "sum_prob_deficit": 46.046723,
+    "avg_gap_to_top1": 0.12020226811594203,
+    "sum_gap_to_top1": 16.587913,
+    "avg_gap_on_misses": 0.4878797941176471,
+    "avg_correct_prior": 0.46808918840579705,
+    "sum_prior_deficit": 73.403692,
+    "avg_nodes": 246.3695652173913,
+    "avg_nps": 1895.9057971014493,
+    "avg_depth": 9.173913043478262
+  },
+  "rating_bands": {
+    "<=1000": {
+      "solved": 15,
+      "total": 20,
+      "n_moves": 36,
+      "top1_hits": 31,
+      "top1_acc": 0.8611111111111112,
+      "top3_hits": 31,
+      "top3_acc": 0.8611111111111112,
+      "mrr": 0.8714523629964807,
+      "expected_puzzles_solved": 13.176851338909314,
+      "expected_puzzle_solve_rate": 0.6588425669454657,
+      "avg_correct_prob": 0.7970423055555556,
+      "sum_prob_deficit": 7.306476999999999,
+      "avg_gap_to_top1": 0.07664438888888889,
+      "sum_gap_to_top1": 2.759198,
+      "avg_gap_on_misses": 0.5518396,
+      "avg_correct_prior": 0.5809506111111111,
+      "sum_prior_deficit": 15.085778,
+      "avg_nodes": 209.16666666666666,
+      "avg_nps": 4206.75,
+      "avg_depth": 6.416666666666667
+    },
+    "1001-2000": {
+      "solved": 14,
+      "total": 20,
+      "n_moves": 44,
+      "top1_hits": 37,
+      "top1_acc": 0.8409090909090909,
+      "top3_hits": 39,
+      "top3_acc": 0.8863636363636364,
+      "mrr": 0.8744375142401458,
+      "expected_puzzles_solved": 11.765940195292934,
+      "expected_puzzle_solve_rate": 0.5882970097646467,
+      "avg_correct_prob": 0.7780278181818182,
+      "sum_prob_deficit": 9.766776,
+      "avg_gap_to_top1": 0.06823768181818181,
+      "sum_gap_to_top1": 3.002458,
+      "avg_gap_on_misses": 0.42892257142857143,
+      "avg_correct_prior": 0.4805051818181818,
+      "sum_prior_deficit": 22.857772,
+      "avg_nodes": 266.1363636363636,
+      "avg_nps": 1657.75,
+      "avg_depth": 9.727272727272727
+    },
+    "2001-3000": {
+      "solved": 5,
+      "total": 20,
+      "n_moves": 58,
+      "top1_hits": 36,
+      "top1_acc": 0.6206896551724138,
+      "top3_hits": 45,
+      "top3_acc": 0.7758620689655172,
+      "mrr": 0.7374309531206082,
+      "expected_puzzles_solved": 3.802429991947526,
+      "expected_puzzle_solve_rate": 0.1901214995973763,
+      "avg_correct_prob": 0.5004574137931035,
+      "sum_prob_deficit": 28.97347,
+      "avg_gap_to_top1": 0.18665960344827587,
+      "sum_gap_to_top1": 10.826257,
+      "avg_gap_on_misses": 0.4921025909090909,
+      "avg_correct_prior": 0.38861824137931034,
+      "sum_prior_deficit": 35.460142,
+      "avg_nodes": 254.4655172413793,
+      "avg_nps": 642.2586206896551,
+      "avg_depth": 10.46551724137931
+    }
+  },
+  "load_times": [
+    1.998328447341919
+  ],
+  "move_times": [
+    0.0056722164154052734,
+    0.3476223945617676,
+    0.29793787002563477,
+    0.3144397735595703,
+    0.3010401725769043,
+    0.021030187606811523,
+    0.0005562305450439453,
+    0.24797558784484863,
+    0.2986032962799072,
+    0.322955846786499,
+    0.005353212356567383,
+    0.31314969062805176,
+    0.006288766860961914,
+    0.3190619945526123,
+    0.3273167610168457,
+    0.02813124656677246,
+    0.0005738735198974609,
+    0.05086016654968262,
+    0.011924982070922852,
+    0.30966663360595703,
+    0.3090677261352539,
+    0.3310420513153076,
+    0.2992734909057617,
+    0.019531965255737305,
+    0.0005049705505371094,
+    0.009948492050170898,
+    0.010071277618408203,
+    0.3240327835083008,
+    0.027563810348510742,
+    0.0005617141723632812,
+    0.284759521484375,
+    0.28154516220092773,
+    0.2999696731567383,
+    0.3090498447418213,
+    0.3105921745300293,
+    0.00514531135559082,
+    0.30257630348205566,
+    0.31987953186035156,
+    0.32894015312194824,
+    0.005161285400390625,
+    0.00515437126159668,
+    0.33418965339660645,
+    0.33580636978149414,
+    0.3338336944580078,
+    0.31752681732177734,
+    0.32429981231689453,
+    0.3463740348815918,
+    0.3472752571105957,
+    0.35214900970458984,
+    0.3584253787994385,
+    0.3541390895843506,
+    0.35540127754211426,
+    0.3668253421783447,
+    0.37064433097839355,
+    0.37970995903015137,
+    0.3564918041229248,
+    0.3391742706298828,
+    0.36092042922973633,
+    0.38607168197631836,
+    0.4441368579864502,
+    0.35767674446105957,
+    0.3006734848022461,
+    0.30724382400512695,
+    0.12585687637329102,
+    0.0006022453308105469,
+    0.33748364448547363,
+    0.3106362819671631,
+    0.3081033229827881,
+    0.28281164169311523,
+    0.3123972415924072,
+    0.30362629890441895,
+    0.03606390953063965,
+    0.0007250308990478516,
+    0.010979652404785156,
+    0.4581291675567627,
+    0.537405252456665,
+    0.42521047592163086,
+    0.41799235343933105,
+    0.422959566116333,
+    0.3191545009613037,
+    0.402801513671875,
+    0.3996005058288574,
+    0.45652270317077637,
+    0.29161834716796875,
+    0.4010813236236572,
+    0.42218899726867676,
+    0.43972158432006836,
+    0.45957326889038086,
+    0.4727911949157715,
+    0.016007423400878906,
+    0.016231298446655273,
+    0.016983985900878906,
+    0.434434175491333,
+    0.43169426918029785,
+    0.346721887588501,
+    0.40052080154418945,
+    0.40003180503845215,
+    0.38190293312072754,
+    0.2925846576690674,
+    0.3956928253173828,
+    0.4464247226715088,
+    0.4837524890899658,
+    0.47583675384521484,
+    0.46180176734924316,
+    0.5090203285217285,
+    0.48316025733947754,
+    0.47395801544189453,
+    0.013306379318237305,
+    0.013811588287353516,
+    0.016890525817871094,
+    0.017077922821044922,
+    0.015604496002197266,
+    0.5281686782836914,
+    0.5647313594818115,
+    0.4985337257385254,
+    0.4149940013885498,
+    0.49857306480407715,
+    0.4523591995239258,
+    0.44446682929992676,
+    0.47737812995910645,
+    0.4808323383331299,
+    0.5138869285583496,
+    0.4494040012359619,
+    0.4227480888366699,
+    0.41341447830200195,
+    0.41875171661376953,
+    0.41660308837890625,
+    0.5548665523529053,
+    0.39553022384643555,
+    0.4466829299926758,
+    0.47615766525268555,
+    0.5155985355377197,
+    0.457841157913208,
+    0.014272928237915039,
+    0.47388672828674316,
+    0.4636538028717041,
+    0.4971456527709961,
+    0.5840587615966797
+  ],
+  "puzzles": [
+    {
+      "PuzzleId": "MAIpS",
+      "Rating": 690.0,
+      "Themes": "endgame mate mateIn1 oneMove",
+      "ExpectedMoves": "d1f3 e8e1",
+      "PlayedMoves": "d1f3 e8e1",
+      "Failed": false,
+      "AltMate": false,
+      "ExpectedSolveProb": 1.0,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "e8e1",
+          "played": "e8e1",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 1.0,
+          "effective_prob": 1.0,
+          "prior": 0.026094,
+          "effective_prior": 0.026094,
+          "visits": 1,
+          "root_total": 1,
+          "q": 1.0,
+          "prob_deficit": 0.0,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "e8e1",
+              "n": 1,
+              "p": 1.0,
+              "prior": 0.026094,
+              "q": 1.0
+            },
+            {
+              "uci": "d6e5",
+              "n": 0,
+              "p": 0.0,
+              "prior": 0.575477,
+              "q": null
+            },
+            {
+              "uci": "d6f8",
+              "n": 0,
+              "p": 0.0,
+              "prior": 0.086083,
+              "q": null
+            }
+          ],
+          "nodes": 2,
+          "depth": 1,
+          "nps": 414,
+          "elapsed": 0.0056722164154052734
+        }
+      ]
+    },
+    {
+      "PuzzleId": "sNi9y",
+      "Rating": 960.0,
+      "Themes": "crushing middlegame pin short",
+      "ExpectedMoves": "a2a4 f8b4 e1g1 b4c3",
+      "PlayedMoves": "a2a4 f8b4 e1g1 b4c3",
+      "Failed": false,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.967602428022,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "f8b4",
+          "played": "f8b4",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.976589,
+          "effective_prob": 0.976589,
+          "prior": 0.852564,
+          "effective_prior": 0.852564,
+          "visits": 292,
+          "root_total": 299,
+          "q": 0.78439,
+          "prob_deficit": 0.02341099999999996,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "f8b4",
+              "n": 292,
+              "p": 0.976589,
+              "prior": 0.852564,
+              "q": 0.78439
+            },
+            {
+              "uci": "f8e7",
+              "n": 1,
+              "p": 0.003344,
+              "prior": 0.017557,
+              "q": 0.30047
+            },
+            {
+              "uci": "d8c7",
+              "n": 1,
+              "p": 0.003344,
+              "prior": 0.003767,
+              "q": 0.23003
+            }
+          ],
+          "nodes": 300,
+          "depth": 10,
+          "nps": 866,
+          "elapsed": 0.3476223945617676
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "b4c3",
+          "played": "b4c3",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.990798,
+          "effective_prob": 0.990798,
+          "prior": 0.99767,
+          "effective_prior": 0.99767,
+          "visits": 323,
+          "root_total": 326,
+          "q": 0.86475,
+          "prob_deficit": 0.009202000000000043,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "b4c3",
+              "n": 323,
+              "p": 0.990798,
+              "prior": 0.99767,
+              "q": 0.86475
+            },
+            {
+              "uci": "b7b5",
+              "n": 1,
+              "p": 0.003067,
+              "prior": 0.000108,
+              "q": 0.17178
+            },
+            {
+              "uci": "e8g8",
+              "n": 1,
+              "p": 0.003067,
+              "prior": 0.001282,
+              "q": 0.16623
+            }
+          ],
+          "nodes": 300,
+          "depth": 10,
+          "nps": 1009,
+          "elapsed": 0.29793787002563477
+        }
+      ]
+    },
+    {
+      "PuzzleId": "BYWCw",
+      "Rating": 960.0,
+      "Themes": "advantage discoveredAttack middlegame queensideAttack short",
+      "ExpectedMoves": "h8h6 c4e6 h6e6 c3c5",
+      "PlayedMoves": "h8h6 c1b1",
+      "Failed": true,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.0,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "c4e6",
+          "played": "c1b1",
+          "correct": false,
+          "alt_mate": false,
+          "rank": 26,
+          "effective_rank": 26,
+          "in_top_k": false,
+          "prob": 0.0,
+          "effective_prob": 0.0,
+          "prior": 0.003185,
+          "effective_prior": 0.003185,
+          "visits": 0,
+          "root_total": 299,
+          "q": null,
+          "prob_deficit": 1.0,
+          "prob_gap_to_top1": 0.625418,
+          "top_moves": [
+            {
+              "uci": "c1b1",
+              "n": 187,
+              "p": 0.625418,
+              "prior": 0.423021,
+              "q": -0.75085
+            },
+            {
+              "uci": "b2b4",
+              "n": 33,
+              "p": 0.110368,
+              "prior": 0.024041,
+              "q": -0.71442
+            },
+            {
+              "uci": "c3b3",
+              "n": 21,
+              "p": 0.070234,
+              "prior": 0.109903,
+              "q": -0.82271
+            }
+          ],
+          "nodes": 300,
+          "depth": 9,
+          "nps": 956,
+          "elapsed": 0.3144397735595703
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "c3c5",
+          "played": "c3c5",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.976589,
+          "effective_prob": 0.976589,
+          "prior": 0.980652,
+          "effective_prior": 0.980652,
+          "visits": 292,
+          "root_total": 299,
+          "q": 0.87146,
+          "prob_deficit": 0.02341099999999996,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "c3c5",
+              "n": 292,
+              "p": 0.976589,
+              "prior": 0.980652,
+              "q": 0.87146
+            },
+            {
+              "uci": "c1b1",
+              "n": 1,
+              "p": 0.003344,
+              "prior": 0.002139,
+              "q": -0.90776
+            },
+            {
+              "uci": "d1g1",
+              "n": 1,
+              "p": 0.003344,
+              "prior": 0.00118,
+              "q": -0.91776
+            }
+          ],
+          "nodes": 300,
+          "depth": 10,
+          "nps": 999,
+          "elapsed": 0.3010401725769043
+        }
+      ]
+    },
+    {
+      "PuzzleId": "UgtQq",
+      "Rating": 890.0,
+      "Themes": "endgame mate mateIn2 short",
+      "ExpectedMoves": "f6e7 g4g1 d5d1 g1d1",
+      "PlayedMoves": "f6e7 g4g1 d5d1 g1d1",
+      "Failed": false,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.953177,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "g4g1",
+          "played": "g4g1",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.953177,
+          "effective_prob": 0.953177,
+          "prior": 0.095475,
+          "effective_prior": 0.095475,
+          "visits": 285,
+          "root_total": 299,
+          "q": 0.98612,
+          "prob_deficit": 0.04682299999999995,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "g4g1",
+              "n": 285,
+              "p": 0.953177,
+              "prior": 0.095475,
+              "q": 0.98612
+            },
+            {
+              "uci": "g4d1",
+              "n": 2,
+              "p": 0.006689,
+              "prior": 0.073271,
+              "q": -0.95804
+            },
+            {
+              "uci": "g4h5",
+              "n": 2,
+              "p": 0.006689,
+              "prior": 0.075886,
+              "q": -0.97727
+            }
+          ],
+          "nodes": 300,
+          "depth": 3,
+          "nps": 14935,
+          "elapsed": 0.021030187606811523
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "g1d1",
+          "played": "g1d1",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 1.0,
+          "effective_prob": 1.0,
+          "prior": 0.612065,
+          "effective_prior": 0.612065,
+          "visits": 284,
+          "root_total": 284,
+          "q": 1.0,
+          "prob_deficit": 0.0,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "g1d1",
+              "n": 284,
+              "p": 1.0,
+              "prior": 0.612065,
+              "q": 1.0
+            },
+            {
+              "uci": "g1f2",
+              "n": 0,
+              "p": 0.0,
+              "prior": 0.070014,
+              "q": null
+            },
+            {
+              "uci": "g1g4",
+              "n": 0,
+              "p": 0.0,
+              "prior": 0.058105,
+              "q": null
+            }
+          ],
+          "nodes": 1,
+          "depth": 1,
+          "nps": 22219,
+          "elapsed": 0.0005562305450439453
+        }
+      ]
+    },
+    {
+      "PuzzleId": "66NzK",
+      "Rating": 890.0,
+      "Themes": "mate mateIn1 middlegame oneMove",
+      "ExpectedMoves": "a8c8 c3g7",
+      "PlayedMoves": "a8c8 a4b4",
+      "Failed": true,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.0,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "c3g7",
+          "played": "a4b4",
+          "correct": false,
+          "alt_mate": false,
+          "rank": 15,
+          "effective_rank": 15,
+          "in_top_k": false,
+          "prob": 0.0,
+          "effective_prob": 0.0,
+          "prior": 0.005972,
+          "effective_prior": 0.005972,
+          "visits": 0,
+          "root_total": 299,
+          "q": null,
+          "prob_deficit": 1.0,
+          "prob_gap_to_top1": 0.297659,
+          "top_moves": [
+            {
+              "uci": "a4b4",
+              "n": 89,
+              "p": 0.297659,
+              "prior": 0.011639,
+              "q": -0.50587
+            },
+            {
+              "uci": "c3b3",
+              "n": 87,
+              "p": 0.29097,
+              "prior": 0.248481,
+              "q": -0.88489
+            },
+            {
+              "uci": "c3d2",
+              "n": 49,
+              "p": 0.16388,
+              "prior": 0.252901,
+              "q": -0.93656
+            }
+          ],
+          "nodes": 300,
+          "depth": 11,
+          "nps": 1214,
+          "elapsed": 0.24797558784484863
+        }
+      ]
+    },
+    {
+      "PuzzleId": "UE7gS",
+      "Rating": 960.0,
+      "Themes": "crushing deflection endgame short",
+      "ExpectedMoves": "d5c5 g7d4 b3d4 c8c5",
+      "PlayedMoves": "d5c5 c8a8",
+      "Failed": true,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.0032657136160000005,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "g7d4",
+          "played": "c8a8",
+          "correct": false,
+          "alt_mate": false,
+          "rank": 8,
+          "effective_rank": 8,
+          "in_top_k": false,
+          "prob": 0.003344,
+          "effective_prob": 0.003344,
+          "prior": 0.01085,
+          "effective_prior": 0.01085,
+          "visits": 1,
+          "root_total": 299,
+          "q": -0.94467,
+          "prob_deficit": 0.996656,
+          "prob_gap_to_top1": 0.816054,
+          "top_moves": [
+            {
+              "uci": "c8a8",
+              "n": 245,
+              "p": 0.819398,
+              "prior": 0.338624,
+              "q": 0.29417
+            },
+            {
+              "uci": "c8d8",
+              "n": 42,
+              "p": 0.140468,
+              "prior": 0.410301,
+              "q": 0.07726
+            },
+            {
+              "uci": "c8c5",
+              "n": 5,
+              "p": 0.016722,
+              "prior": 0.081116,
+              "q": -0.04168
+            }
+          ],
+          "nodes": 300,
+          "depth": 11,
+          "nps": 1007,
+          "elapsed": 0.2986032962799072
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "c8c5",
+          "played": "c8c5",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.976589,
+          "effective_prob": 0.976589,
+          "prior": 0.990285,
+          "effective_prior": 0.990285,
+          "visits": 292,
+          "root_total": 299,
+          "q": 0.95578,
+          "prob_deficit": 0.02341099999999996,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "c8c5",
+              "n": 292,
+              "p": 0.976589,
+              "prior": 0.990285,
+              "q": 0.95578
+            },
+            {
+              "uci": "c8a8",
+              "n": 1,
+              "p": 0.003344,
+              "prior": 0.003091,
+              "q": -0.74341
+            },
+            {
+              "uci": "c8d8",
+              "n": 1,
+              "p": 0.003344,
+              "prior": 0.001864,
+              "q": -0.76714
+            }
+          ],
+          "nodes": 300,
+          "depth": 8,
+          "nps": 931,
+          "elapsed": 0.322955846786499
+        }
+      ]
+    },
+    {
+      "PuzzleId": "JKTig",
+      "Rating": 880.0,
+      "Themes": "kingsideAttack mate mateIn1 middlegame oneMove",
+      "ExpectedMoves": "e3f1 d3h7",
+      "PlayedMoves": "e3f1 d3h7",
+      "Failed": false,
+      "AltMate": false,
+      "ExpectedSolveProb": 1.0,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "d3h7",
+          "played": "d3h7",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 1.0,
+          "effective_prob": 1.0,
+          "prior": 0.790976,
+          "effective_prior": 0.790976,
+          "visits": 1,
+          "root_total": 1,
+          "q": 1.0,
+          "prob_deficit": 0.0,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "d3h7",
+              "n": 1,
+              "p": 1.0,
+              "prior": 0.790976,
+              "q": 1.0
+            },
+            {
+              "uci": "a1f1",
+              "n": 0,
+              "p": 0.0,
+              "prior": 0.143306,
+              "q": null
+            },
+            {
+              "uci": "g5e6",
+              "n": 0,
+              "p": 0.0,
+              "prior": 0.022622,
+              "q": null
+            }
+          ],
+          "nodes": 2,
+          "depth": 1,
+          "nps": 430,
+          "elapsed": 0.005353212356567383
+        }
+      ]
+    },
+    {
+      "PuzzleId": "lKh38",
+      "Rating": 670.0,
+      "Themes": "kingsideAttack mate mateIn2 middlegame sacrifice short",
+      "ExpectedMoves": "a8d8 e2e8 d8e8 e1e8",
+      "PlayedMoves": "a8d8 e2e4",
+      "Failed": true,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.0,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "e2e8",
+          "played": "e2e4",
+          "correct": false,
+          "alt_mate": false,
+          "rank": 17,
+          "effective_rank": 17,
+          "in_top_k": false,
+          "prob": 0.0,
+          "effective_prob": 0.0,
+          "prior": 0.007344,
+          "effective_prior": 0.007344,
+          "visits": 0,
+          "root_total": 299,
+          "q": null,
+          "prob_deficit": 1.0,
+          "prob_gap_to_top1": 0.531773,
+          "top_moves": [
+            {
+              "uci": "e2e4",
+              "n": 159,
+              "p": 0.531773,
+              "prior": 0.145069,
+              "q": -0.68126
+            },
+            {
+              "uci": "c2c4",
+              "n": 62,
+              "p": 0.207358,
+              "prior": 0.275001,
+              "q": -0.77286
+            },
+            {
+              "uci": "c2c3",
+              "n": 33,
+              "p": 0.110368,
+              "prior": 0.134111,
+              "q": -0.7641
+            }
+          ],
+          "nodes": 300,
+          "depth": 9,
+          "nps": 960,
+          "elapsed": 0.31314969062805176
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "e1e8",
+          "played": "e1e8",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 1.0,
+          "effective_prob": 1.0,
+          "prior": 0.674436,
+          "effective_prior": 0.674436,
+          "visits": 1,
+          "root_total": 1,
+          "q": 1.0,
+          "prob_deficit": 0.0,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "e1e8",
+              "n": 1,
+              "p": 1.0,
+              "prior": 0.674436,
+              "q": 1.0
+            },
+            {
+              "uci": "g1h1",
+              "n": 0,
+              "p": 0.0,
+              "prior": 0.013312,
+              "q": null
+            },
+            {
+              "uci": "g1f1",
+              "n": 0,
+              "p": 0.0,
+              "prior": 0.012941,
+              "q": null
+            }
+          ],
+          "nodes": 2,
+          "depth": 1,
+          "nps": 363,
+          "elapsed": 0.006288766860961914
+        }
+      ]
+    },
+    {
+      "PuzzleId": "mO4Ud",
+      "Rating": 1000.0,
+      "Themes": "advantage middlegame short",
+      "ExpectedMoves": "d1d3 d5d3 c2d3 a5a4",
+      "PlayedMoves": "d1d3 d5d3 c2d3 a5a4",
+      "Failed": false,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.9311123024400001,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "d5d3",
+          "played": "d5d3",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.946488,
+          "effective_prob": 0.946488,
+          "prior": 0.078604,
+          "effective_prior": 0.078604,
+          "visits": 283,
+          "root_total": 299,
+          "q": 0.69129,
+          "prob_deficit": 0.053512000000000004,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "d5d3",
+              "n": 283,
+              "p": 0.946488,
+              "prior": 0.078604,
+              "q": 0.69129
+            },
+            {
+              "uci": "c5c4",
+              "n": 9,
+              "p": 0.0301,
+              "prior": 0.419754,
+              "q": -0.52297
+            },
+            {
+              "uci": "a8b8",
+              "n": 2,
+              "p": 0.006689,
+              "prior": 0.118311,
+              "q": -0.74969
+            }
+          ],
+          "nodes": 300,
+          "depth": 13,
+          "nps": 942,
+          "elapsed": 0.3190619945526123
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "a5a4",
+          "played": "a5a4",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.983755,
+          "effective_prob": 0.983755,
+          "prior": 0.845821,
+          "effective_prior": 0.845821,
+          "visits": 545,
+          "root_total": 554,
+          "q": 0.70909,
+          "prob_deficit": 0.016244999999999954,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "a5a4",
+              "n": 545,
+              "p": 0.983755,
+              "prior": 0.845821,
+              "q": 0.70909
+            },
+            {
+              "uci": "a8d8",
+              "n": 3,
+              "p": 0.005415,
+              "prior": 0.111407,
+              "q": -0.36209
+            },
+            {
+              "uci": "a5b5",
+              "n": 1,
+              "p": 0.001805,
+              "prior": 0.003259,
+              "q": -0.44052
+            }
+          ],
+          "nodes": 300,
+          "depth": 12,
+          "nps": 918,
+          "elapsed": 0.3273167610168457
+        }
+      ]
+    },
+    {
+      "PuzzleId": "52YJn",
+      "Rating": 930.0,
+      "Themes": "fork mate mateIn2 middlegame short",
+      "ExpectedMoves": "f5h5 e8e1 g2f1 e1f1",
+      "PlayedMoves": "f5h5 e8e1 g2f1 e1f1",
+      "Failed": false,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.953177,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "e8e1",
+          "played": "e8e1",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.953177,
+          "effective_prob": 0.953177,
+          "prior": 0.89698,
+          "effective_prior": 0.89698,
+          "visits": 285,
+          "root_total": 299,
+          "q": 0.9888,
+          "prob_deficit": 0.04682299999999995,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "e8e1",
+              "n": 285,
+              "p": 0.953177,
+              "prior": 0.89698,
+              "q": 0.9888
+            },
+            {
+              "uci": "e8e5",
+              "n": 6,
+              "p": 0.020067,
+              "prior": 0.006852,
+              "q": -0.80677
+            },
+            {
+              "uci": "g7g6",
+              "n": 2,
+              "p": 0.006689,
+              "prior": 0.037879,
+              "q": -0.87225
+            }
+          ],
+          "nodes": 300,
+          "depth": 3,
+          "nps": 10942,
+          "elapsed": 0.02813124656677246
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "e1f1",
+          "played": "e1f1",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 1.0,
+          "effective_prob": 1.0,
+          "prior": 0.902776,
+          "effective_prior": 0.902776,
+          "visits": 283,
+          "root_total": 284,
+          "q": 1.0,
+          "prob_deficit": 0.0,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "e1f1",
+              "n": 283,
+              "p": 1.0,
+              "prior": 0.902776,
+              "q": 1.0
+            },
+            {
+              "uci": "d3f1",
+              "n": 1,
+              "p": 0.0,
+              "prior": 0.080559,
+              "q": -0.28214
+            },
+            {
+              "uci": "e1c3",
+              "n": 0,
+              "p": 0.0,
+              "prior": 0.004837,
+              "q": null
+            }
+          ],
+          "nodes": 1,
+          "depth": 1,
+          "nps": 17973,
+          "elapsed": 0.0005738735198974609
+        }
+      ]
+    },
+    {
+      "PuzzleId": "UDMT0",
+      "Rating": 970.0,
+      "Themes": "kingsideAttack mate mateIn2 middlegame short",
+      "ExpectedMoves": "h7h6 d3h7 f6h7 c2h7",
+      "PlayedMoves": "h7h6 d3h7 f6h7 c2h7",
+      "Failed": false,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.949833,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "d3h7",
+          "played": "d3h7",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.949833,
+          "effective_prob": 0.949833,
+          "prior": 0.560182,
+          "effective_prior": 0.560182,
+          "visits": 284,
+          "root_total": 299,
+          "q": 0.96108,
+          "prob_deficit": 0.05016699999999996,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "d3h7",
+              "n": 284,
+              "p": 0.949833,
+              "prior": 0.560182,
+              "q": 0.96108
+            },
+            {
+              "uci": "g5f3",
+              "n": 7,
+              "p": 0.023411,
+              "prior": 0.123563,
+              "q": -0.11194
+            },
+            {
+              "uci": "g5e4",
+              "n": 2,
+              "p": 0.006689,
+              "prior": 0.068445,
+              "q": -0.05684
+            }
+          ],
+          "nodes": 300,
+          "depth": 3,
+          "nps": 5988,
+          "elapsed": 0.05086016654968262
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "c2h7",
+          "played": "c2h7",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 1.0,
+          "effective_prob": 1.0,
+          "prior": 0.029734,
+          "effective_prior": 0.029734,
+          "visits": 262,
+          "root_total": 274,
+          "q": 1.0,
+          "prob_deficit": 0.0,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "c2h7",
+              "n": 262,
+              "p": 1.0,
+              "prior": 0.029734,
+              "q": 1.0
+            },
+            {
+              "uci": "g5h7",
+              "n": 8,
+              "p": 0.0,
+              "prior": 0.612464,
+              "q": -0.48094
+            },
+            {
+              "uci": "g5e4",
+              "n": 2,
+              "p": 0.0,
+              "prior": 0.129466,
+              "q": -0.68965
+            }
+          ],
+          "nodes": 9,
+          "depth": 2,
+          "nps": 809,
+          "elapsed": 0.011924982070922852
+        }
+      ]
+    },
+    {
+      "PuzzleId": "ECwRc",
+      "Rating": 830.0,
+      "Themes": "advantage hangingPiece middlegame short",
+      "ExpectedMoves": "d8g5 f4g5 g7h6 g5h6",
+      "PlayedMoves": "d8g5 f4g5 g7h6 g5h6",
+      "Failed": false,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.6901232188630001,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "f4g5",
+          "played": "f4g5",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.976589,
+          "effective_prob": 0.976589,
+          "prior": 0.998144,
+          "effective_prior": 0.998144,
+          "visits": 292,
+          "root_total": 299,
+          "q": 0.82949,
+          "prob_deficit": 0.02341099999999996,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "f4g5",
+              "n": 292,
+              "p": 0.976589,
+              "prior": 0.998144,
+              "q": 0.82949
+            },
+            {
+              "uci": "h5g6",
+              "n": 1,
+              "p": 0.003344,
+              "prior": 0.000865,
+              "q": -0.68534
+            },
+            {
+              "uci": "c3d5",
+              "n": 1,
+              "p": 0.003344,
+              "prior": 3.2e-05,
+              "q": -0.81755
+            }
+          ],
+          "nodes": 300,
+          "depth": 11,
+          "nps": 971,
+          "elapsed": 0.30966663360595703
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "g5h6",
+          "played": "g5h6",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.706667,
+          "effective_prob": 0.706667,
+          "prior": 0.063072,
+          "effective_prior": 0.063072,
+          "visits": 212,
+          "root_total": 300,
+          "q": 0.65787,
+          "prob_deficit": 0.29333299999999995,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "g5h6",
+              "n": 212,
+              "p": 0.706667,
+              "prior": 0.063072,
+              "q": 0.65787
+            },
+            {
+              "uci": "g5d2",
+              "n": 28,
+              "p": 0.093333,
+              "prior": 0.482672,
+              "q": 0.18821
+            },
+            {
+              "uci": "c3e4",
+              "n": 16,
+              "p": 0.053333,
+              "prior": 0.042434,
+              "q": 0.4738
+            }
+          ],
+          "nodes": 300,
+          "depth": 9,
+          "nps": 973,
+          "elapsed": 0.3090677261352539
+        }
+      ]
+    },
+    {
+      "PuzzleId": "FBJdR",
+      "Rating": 710.0,
+      "Themes": "crushing oneMove opening",
+      "ExpectedMoves": "f6e4 g5d8",
+      "PlayedMoves": "f6e4 g5d8",
+      "Failed": false,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.976589,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "g5d8",
+          "played": "g5d8",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.976589,
+          "effective_prob": 0.976589,
+          "prior": 0.991545,
+          "effective_prior": 0.991545,
+          "visits": 292,
+          "root_total": 299,
+          "q": 0.91157,
+          "prob_deficit": 0.02341099999999996,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "g5d8",
+              "n": 292,
+              "p": 0.976589,
+              "prior": 0.991545,
+              "q": 0.91157
+            },
+            {
+              "uci": "g5d2",
+              "n": 1,
+              "p": 0.003344,
+              "prior": 0.002203,
+              "q": -0.02154
+            },
+            {
+              "uci": "g5h4",
+              "n": 1,
+              "p": 0.003344,
+              "prior": 0.00106,
+              "q": -0.21254
+            }
+          ],
+          "nodes": 300,
+          "depth": 11,
+          "nps": 909,
+          "elapsed": 0.3310420513153076
+        }
+      ]
+    },
+    {
+      "PuzzleId": "4M5UN",
+      "Rating": 820.0,
+      "Themes": "mate mateIn1 middlegame oneMove",
+      "ExpectedMoves": "h6h7 g3g7",
+      "PlayedMoves": "h6h7 g3f3",
+      "Failed": true,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.0,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "g3g7",
+          "played": "g3f3",
+          "correct": false,
+          "alt_mate": false,
+          "rank": 12,
+          "effective_rank": 12,
+          "in_top_k": false,
+          "prob": 0.0,
+          "effective_prob": 0.0,
+          "prior": 0.013498,
+          "effective_prior": 0.013498,
+          "visits": 0,
+          "root_total": 299,
+          "q": null,
+          "prob_deficit": 1.0,
+          "prob_gap_to_top1": 0.488294,
+          "top_moves": [
+            {
+              "uci": "g3f3",
+              "n": 146,
+              "p": 0.488294,
+              "prior": 0.144483,
+              "q": -0.51842
+            },
+            {
+              "uci": "a2a3",
+              "n": 64,
+              "p": 0.214047,
+              "prior": 0.068347,
+              "q": -0.60468
+            },
+            {
+              "uci": "d1g1",
+              "n": 28,
+              "p": 0.093645,
+              "prior": 0.25465,
+              "q": -0.77427
+            }
+          ],
+          "nodes": 300,
+          "depth": 9,
+          "nps": 1005,
+          "elapsed": 0.2992734909057617
+        }
+      ]
+    },
+    {
+      "PuzzleId": "9gKLx",
+      "Rating": 600.0,
+      "Themes": "backRankMate endgame mate mateIn2 short",
+      "ExpectedMoves": "f1f7 e8e1 f7f1 e1f1",
+      "PlayedMoves": "f1f7 e8e1 f7f1 e1f1",
+      "Failed": false,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.953177,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "e8e1",
+          "played": "e8e1",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.953177,
+          "effective_prob": 0.953177,
+          "prior": 0.521552,
+          "effective_prior": 0.521552,
+          "visits": 285,
+          "root_total": 299,
+          "q": 0.98665,
+          "prob_deficit": 0.04682299999999995,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "e8e1",
+              "n": 285,
+              "p": 0.953177,
+              "prior": 0.521552,
+              "q": 0.98665
+            },
+            {
+              "uci": "e8c8",
+              "n": 4,
+              "p": 0.013378,
+              "prior": 0.036262,
+              "q": -0.96211
+            },
+            {
+              "uci": "d4e5",
+              "n": 4,
+              "p": 0.013378,
+              "prior": 0.046221,
+              "q": -0.96625
+            }
+          ],
+          "nodes": 300,
+          "depth": 3,
+          "nps": 16140,
+          "elapsed": 0.019531965255737305
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "e1f1",
+          "played": "e1f1",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 1.0,
+          "effective_prob": 1.0,
+          "prior": 0.62875,
+          "effective_prior": 0.62875,
+          "visits": 284,
+          "root_total": 284,
+          "q": 1.0,
+          "prob_deficit": 0.0,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "e1f1",
+              "n": 284,
+              "p": 1.0,
+              "prior": 0.62875,
+              "q": 1.0
+            },
+            {
+              "uci": "e1e5",
+              "n": 0,
+              "p": 0.0,
+              "prior": 0.056364,
+              "q": null
+            },
+            {
+              "uci": "e1e3",
+              "n": 0,
+              "p": 0.0,
+              "prior": 0.041536,
+              "q": null
+            }
+          ],
+          "nodes": 1,
+          "depth": 1,
+          "nps": 14151,
+          "elapsed": 0.0005049705505371094
+        }
+      ]
+    },
+    {
+      "PuzzleId": "EUbQJ",
+      "Rating": 900.0,
+      "Themes": "advantage hangingPiece long master middlegame",
+      "ExpectedMoves": "g3g7 g8g7 f4h6 f6h6 f1f5 f8f5",
+      "PlayedMoves": "g3g7 g8g7 f4h6 f6h6 f1f5 f8f5",
+      "Failed": false,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.09699,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "g8g7",
+          "played": "g8g7",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.5,
+          "effective_prob": 0.5,
+          "prior": 0.931167,
+          "effective_prior": 0.931167,
+          "visits": 1,
+          "root_total": 2,
+          "q": 0.635,
+          "prob_deficit": 0.5,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "g8g7",
+              "n": 1,
+              "p": 0.5,
+              "prior": 0.931167,
+              "q": 0.635
+            },
+            {
+              "uci": "g8h8",
+              "n": 1,
+              "p": 0.5,
+              "prior": 0.068833,
+              "q": -0.59327
+            }
+          ],
+          "nodes": 3,
+          "depth": 1,
+          "nps": 317,
+          "elapsed": 0.009948492050170898
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "f6h6",
+          "played": "f6h6",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.2,
+          "effective_prob": 0.2,
+          "prior": 0.702491,
+          "effective_prior": 0.702491,
+          "visits": 1,
+          "root_total": 5,
+          "q": 0.96873,
+          "prob_deficit": 0.8,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "f6h6",
+              "n": 1,
+              "p": 0.2,
+              "prior": 0.702491,
+              "q": 0.96873
+            },
+            {
+              "uci": "g7h8",
+              "n": 1,
+              "p": 0.2,
+              "prior": 0.102386,
+              "q": 0.85522
+            },
+            {
+              "uci": "g7g8",
+              "n": 1,
+              "p": 0.2,
+              "prior": 0.083615,
+              "q": 0.79587
+            }
+          ],
+          "nodes": 6,
+          "depth": 1,
+          "nps": 635,
+          "elapsed": 0.010071277618408203
+        },
+        {
+          "engine_move_idx": 3,
+          "expected": "f8f5",
+          "played": "f8f5",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.9699,
+          "effective_prob": 0.9699,
+          "prior": 0.937676,
+          "effective_prior": 0.937676,
+          "visits": 290,
+          "root_total": 299,
+          "q": 0.58726,
+          "prob_deficit": 0.030100000000000016,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "f8f5",
+              "n": 290,
+              "p": 0.9699,
+              "prior": 0.937676,
+              "q": 0.58726
+            },
+            {
+              "uci": "c5d6",
+              "n": 1,
+              "p": 0.003344,
+              "prior": 0.008459,
+              "q": -0.76502
+            },
+            {
+              "uci": "h6f6",
+              "n": 1,
+              "p": 0.003344,
+              "prior": 0.004181,
+              "q": -0.82977
+            }
+          ],
+          "nodes": 300,
+          "depth": 9,
+          "nps": 928,
+          "elapsed": 0.3240327835083008
+        }
+      ]
+    },
+    {
+      "PuzzleId": "HrCfy",
+      "Rating": 960.0,
+      "Themes": "endgame mate mateIn2 short",
+      "ExpectedMoves": "h7g8 d7d8 e7e8 d8e8",
+      "PlayedMoves": "h7g8 d7d8 e7e8 d8e8",
+      "Failed": false,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.926421,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "d7d8",
+          "played": "d7d8",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.926421,
+          "effective_prob": 0.926421,
+          "prior": 0.334598,
+          "effective_prior": 0.334598,
+          "visits": 277,
+          "root_total": 299,
+          "q": 0.9925,
+          "prob_deficit": 0.07357899999999995,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "d7d8",
+              "n": 277,
+              "p": 0.926421,
+              "prior": 0.334598,
+              "q": 0.9925
+            },
+            {
+              "uci": "d7e7",
+              "n": 13,
+              "p": 0.043478,
+              "prior": 0.616253,
+              "q": -0.29431
+            },
+            {
+              "uci": "c2f5",
+              "n": 4,
+              "p": 0.013378,
+              "prior": 0.00527,
+              "q": -0.75266
+            }
+          ],
+          "nodes": 300,
+          "depth": 3,
+          "nps": 11247,
+          "elapsed": 0.027563810348510742
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "d8e8",
+          "played": "d8e8",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 1.0,
+          "effective_prob": 1.0,
+          "prior": 0.996822,
+          "effective_prior": 0.996822,
+          "visits": 276,
+          "root_total": 276,
+          "q": 1.0,
+          "prob_deficit": 0.0,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "d8e8",
+              "n": 276,
+              "p": 1.0,
+              "prior": 0.996822,
+              "q": 1.0
+            },
+            {
+              "uci": "d8d5",
+              "n": 0,
+              "p": 0.0,
+              "prior": 0.002167,
+              "q": null
+            },
+            {
+              "uci": "d8d7",
+              "n": 0,
+              "p": 0.0,
+              "prior": 0.0002,
+              "q": null
+            }
+          ],
+          "nodes": 1,
+          "depth": 1,
+          "nps": 14786,
+          "elapsed": 0.0005617141723632812
+        }
+      ]
+    },
+    {
+      "PuzzleId": "w21dF",
+      "Rating": 890.0,
+      "Themes": "crushing fork long middlegame",
+      "ExpectedMoves": "c1e3 d4e2 g1h1 e2c3 f7e6 c8b8",
+      "PlayedMoves": "c1e3 d4e2 g1h1 e2c3 f7e6 c8b8",
+      "Failed": false,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.9258856759683137,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "d4e2",
+          "played": "d4e2",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.953177,
+          "effective_prob": 0.953177,
+          "prior": 0.838358,
+          "effective_prior": 0.838358,
+          "visits": 285,
+          "root_total": 299,
+          "q": 0.80364,
+          "prob_deficit": 0.04682299999999995,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "d4e2",
+              "n": 285,
+              "p": 0.953177,
+              "prior": 0.838358,
+              "q": 0.80364
+            },
+            {
+              "uci": "e7e5",
+              "n": 1,
+              "p": 0.003344,
+              "prior": 0.117108,
+              "q": -0.75974
+            },
+            {
+              "uci": "d4c6",
+              "n": 1,
+              "p": 0.003344,
+              "prior": 0.00846,
+              "q": -0.76803
+            }
+          ],
+          "nodes": 300,
+          "depth": 12,
+          "nps": 1056,
+          "elapsed": 0.284759521484375
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "e2c3",
+          "played": "e2c3",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.987993,
+          "effective_prob": 0.987993,
+          "prior": 0.999978,
+          "effective_prior": 0.999978,
+          "visits": 576,
+          "root_total": 583,
+          "q": 0.86738,
+          "prob_deficit": 0.01200699999999999,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "e2c3",
+              "n": 576,
+              "p": 0.987993,
+              "prior": 0.999978,
+              "q": 0.86738
+            },
+            {
+              "uci": "e7e6",
+              "n": 1,
+              "p": 0.001715,
+              "prior": 2e-06,
+              "q": -0.52769
+            },
+            {
+              "uci": "h7h5",
+              "n": 1,
+              "p": 0.001715,
+              "prior": 1e-06,
+              "q": -0.64889
+            }
+          ],
+          "nodes": 300,
+          "depth": 11,
+          "nps": 1069,
+          "elapsed": 0.28154516220092773
+        },
+        {
+          "engine_move_idx": 3,
+          "expected": "c8b8",
+          "played": "c8b8",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.983173,
+          "effective_prob": 0.983173,
+          "prior": 0.83102,
+          "effective_prior": 0.83102,
+          "visits": 409,
+          "root_total": 416,
+          "q": 0.86322,
+          "prob_deficit": 0.016827000000000036,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "c8b8",
+              "n": 409,
+              "p": 0.983173,
+              "prior": 0.83102,
+              "q": 0.86322
+            },
+            {
+              "uci": "d8d7",
+              "n": 7,
+              "p": 0.016827,
+              "prior": 0.16898,
+              "q": 0.23584
+            }
+          ],
+          "nodes": 300,
+          "depth": 13,
+          "nps": 1002,
+          "elapsed": 0.2999696731567383
+        }
+      ]
+    },
+    {
+      "PuzzleId": "u58AG",
+      "Rating": 980.0,
+      "Themes": "crushing endgame fork short",
+      "ExpectedMoves": "a6b6 g7d4 g1f1 d4b6",
+      "PlayedMoves": "a6b6 g7d4 g1f1 d4b6",
+      "Failed": false,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.849498,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "g7d4",
+          "played": "g7d4",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.849498,
+          "effective_prob": 0.849498,
+          "prior": 0.092829,
+          "effective_prior": 0.092829,
+          "visits": 254,
+          "root_total": 299,
+          "q": 0.93773,
+          "prob_deficit": 0.15050200000000002,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "g7d4",
+              "n": 254,
+              "p": 0.849498,
+              "prior": 0.092829,
+              "q": 0.93773
+            },
+            {
+              "uci": "e4e3",
+              "n": 20,
+              "p": 0.06689,
+              "prior": 0.223349,
+              "q": -0.53544
+            },
+            {
+              "uci": "g7b2",
+              "n": 17,
+              "p": 0.056856,
+              "prior": 0.421091,
+              "q": -0.62543
+            }
+          ],
+          "nodes": 300,
+          "depth": 9,
+          "nps": 974,
+          "elapsed": 0.3090498447418213
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "d4b6",
+          "played": "d4b6",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 1.0,
+          "effective_prob": 1.0,
+          "prior": 0.968564,
+          "effective_prior": 0.968564,
+          "visits": 472,
+          "root_total": 472,
+          "q": 0.99046,
+          "prob_deficit": 0.0,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "d4b6",
+              "n": 472,
+              "p": 1.0,
+              "prior": 0.968564,
+              "q": 0.99046
+            },
+            {
+              "uci": "e7e5",
+              "n": 0,
+              "p": 0.0,
+              "prior": 0.009467,
+              "q": null
+            },
+            {
+              "uci": "d4b2",
+              "n": 0,
+              "p": 0.0,
+              "prior": 0.007103,
+              "q": null
+            }
+          ],
+          "nodes": 300,
+          "depth": 7,
+          "nps": 968,
+          "elapsed": 0.3105921745300293
+        }
+      ]
+    },
+    {
+      "PuzzleId": "pWwhP",
+      "Rating": 970.0,
+      "Themes": "mate mateIn1 middlegame oneMove",
+      "ExpectedMoves": "e2g4 h3h1",
+      "PlayedMoves": "e2g4 h3h1",
+      "Failed": false,
+      "AltMate": false,
+      "ExpectedSolveProb": 1.0,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "h3h1",
+          "played": "h3h1",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 1.0,
+          "effective_prob": 1.0,
+          "prior": 0.702493,
+          "effective_prior": 0.702493,
+          "visits": 1,
+          "root_total": 1,
+          "q": 1.0,
+          "prob_deficit": 0.0,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "h3h1",
+              "n": 1,
+              "p": 1.0,
+              "prior": 0.702493,
+              "q": 1.0
+            },
+            {
+              "uci": "h3c3",
+              "n": 0,
+              "p": 0.0,
+              "prior": 0.129192,
+              "q": null
+            },
+            {
+              "uci": "g8g4",
+              "n": 0,
+              "p": 0.0,
+              "prior": 0.088838,
+              "q": null
+            }
+          ],
+          "nodes": 2,
+          "depth": 1,
+          "nps": 437,
+          "elapsed": 0.00514531135559082
+        }
+      ]
+    },
+    {
+      "PuzzleId": "gtkmD",
+      "Rating": 1290.0,
+      "Themes": "crushing endgame pin short",
+      "ExpectedMoves": "d6d7 b4b2 g2f3 c8c3",
+      "PlayedMoves": "d6d7 b4b2 g2f3 c8c3",
+      "Failed": false,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.73547209375,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "b4b2",
+          "played": "b4b2",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.759197,
+          "effective_prob": 0.759197,
+          "prior": 0.265071,
+          "effective_prior": 0.265071,
+          "visits": 227,
+          "root_total": 299,
+          "q": 0.35934,
+          "prob_deficit": 0.240803,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "b4b2",
+              "n": 227,
+              "p": 0.759197,
+              "prior": 0.265071,
+              "q": 0.35934
+            },
+            {
+              "uci": "c8c3",
+              "n": 30,
+              "p": 0.100334,
+              "prior": 0.441842,
+              "q": 0.01793
+            },
+            {
+              "uci": "c8c5",
+              "n": 24,
+              "p": 0.080268,
+              "prior": 0.066499,
+              "q": 0.24258
+            }
+          ],
+          "nodes": 300,
+          "depth": 9,
+          "nps": 994,
+          "elapsed": 0.30257630348205566
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "c8c3",
+          "played": "c8c3",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.96875,
+          "effective_prob": 0.96875,
+          "prior": 0.664396,
+          "effective_prior": 0.664396,
+          "visits": 310,
+          "root_total": 320,
+          "q": 0.81264,
+          "prob_deficit": 0.03125,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "c8c3",
+              "n": 310,
+              "p": 0.96875,
+              "prior": 0.664396,
+              "q": 0.81264
+            },
+            {
+              "uci": "c8c1",
+              "n": 4,
+              "p": 0.0125,
+              "prior": 0.112023,
+              "q": 0.06591
+            },
+            {
+              "uci": "b2h2",
+              "n": 3,
+              "p": 0.009375,
+              "prior": 0.050927,
+              "q": 0.28429
+            }
+          ],
+          "nodes": 300,
+          "depth": 10,
+          "nps": 940,
+          "elapsed": 0.31987953186035156
+        }
+      ]
+    },
+    {
+      "PuzzleId": "1SyY4",
+      "Rating": 1750.0,
+      "Themes": "mate mateIn2 middlegame sacrifice short",
+      "ExpectedMoves": "a1e5 e4g6 h7g6 d3g6",
+      "PlayedMoves": "a1e5 e4c6",
+      "Failed": true,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.0,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "e4g6",
+          "played": "e4c6",
+          "correct": false,
+          "alt_mate": false,
+          "rank": 19,
+          "effective_rank": 19,
+          "in_top_k": false,
+          "prob": 0.0,
+          "effective_prob": 0.0,
+          "prior": 0.005049,
+          "effective_prior": 0.005049,
+          "visits": 0,
+          "root_total": 299,
+          "q": null,
+          "prob_deficit": 1.0,
+          "prob_gap_to_top1": 0.257525,
+          "top_moves": [
+            {
+              "uci": "e4c6",
+              "n": 77,
+              "p": 0.257525,
+              "prior": 0.305069,
+              "q": -0.85558
+            },
+            {
+              "uci": "e4a4",
+              "n": 71,
+              "p": 0.237458,
+              "prior": 0.222844,
+              "q": -0.83494
+            },
+            {
+              "uci": "e4c4",
+              "n": 34,
+              "p": 0.113712,
+              "prior": 0.072863,
+              "q": -0.81183
+            }
+          ],
+          "nodes": 300,
+          "depth": 7,
+          "nps": 915,
+          "elapsed": 0.32894015312194824
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "d3g6",
+          "played": "d3g6",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 1.0,
+          "effective_prob": 1.0,
+          "prior": 0.103125,
+          "effective_prior": 0.103125,
+          "visits": 1,
+          "root_total": 1,
+          "q": 1.0,
+          "prob_deficit": 0.0,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "d3g6",
+              "n": 1,
+              "p": 1.0,
+              "prior": 0.103125,
+              "q": 1.0
+            },
+            {
+              "uci": "f2f4",
+              "n": 0,
+              "p": 0.0,
+              "prior": 0.03631,
+              "q": null
+            },
+            {
+              "uci": "e3f4",
+              "n": 0,
+              "p": 0.0,
+              "prior": 0.035912,
+              "q": null
+            }
+          ],
+          "nodes": 2,
+          "depth": 1,
+          "nps": 448,
+          "elapsed": 0.005161285400390625
+        }
+      ]
+    },
+    {
+      "PuzzleId": "4De8C",
+      "Rating": 1060.0,
+      "Themes": "mate mateIn1 middlegame oneMove",
+      "ExpectedMoves": "f6g4 d1d8",
+      "PlayedMoves": "f6g4 d1d8",
+      "Failed": false,
+      "AltMate": false,
+      "ExpectedSolveProb": 1.0,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "d1d8",
+          "played": "d1d8",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 1.0,
+          "effective_prob": 1.0,
+          "prior": 0.298553,
+          "effective_prior": 0.298553,
+          "visits": 1,
+          "root_total": 1,
+          "q": 1.0,
+          "prob_deficit": 0.0,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "d1d8",
+              "n": 1,
+              "p": 1.0,
+              "prior": 0.298553,
+              "q": 1.0
+            },
+            {
+              "uci": "f7h8",
+              "n": 0,
+              "p": 0.0,
+              "prior": 0.271553,
+              "q": null
+            },
+            {
+              "uci": "e2g4",
+              "n": 0,
+              "p": 0.0,
+              "prior": 0.126617,
+              "q": null
+            }
+          ],
+          "nodes": 2,
+          "depth": 1,
+          "nps": 447,
+          "elapsed": 0.00515437126159668
+        }
+      ]
+    },
+    {
+      "PuzzleId": "nr6Bq",
+      "Rating": 1640.0,
+      "Themes": "advancedPawn advantage long opening",
+      "ExpectedMoves": "b7f3 e5f6 f3d5 f6g7 h8g8 c2h7",
+      "PlayedMoves": "b7f3 e5f6 f3d5 f6g7 h8g8 c2h7",
+      "Failed": false,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.893528960085,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "e5f6",
+          "played": "e5f6",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.896321,
+          "effective_prob": 0.896321,
+          "prior": 0.218351,
+          "effective_prior": 0.218351,
+          "visits": 268,
+          "root_total": 299,
+          "q": 0.68779,
+          "prob_deficit": 0.10367899999999997,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "e5f6",
+              "n": 268,
+              "p": 0.896321,
+              "prior": 0.218351,
+              "q": 0.68779
+            },
+            {
+              "uci": "g2f3",
+              "n": 25,
+              "p": 0.083612,
+              "prior": 0.772261,
+              "q": -0.07298
+            },
+            {
+              "uci": "h1g1",
+              "n": 1,
+              "p": 0.003344,
+              "prior": 0.000601,
+              "q": -0.68356
+            }
+          ],
+          "nodes": 300,
+          "depth": 11,
+          "nps": 899,
+          "elapsed": 0.33418965339660645
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "f6g7",
+          "played": "f6g7",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.996885,
+          "effective_prob": 0.996885,
+          "prior": 0.992295,
+          "effective_prior": 0.992295,
+          "visits": 320,
+          "root_total": 321,
+          "q": 0.79575,
+          "prob_deficit": 0.003114999999999979,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "f6g7",
+              "n": 320,
+              "p": 0.996885,
+              "prior": 0.992295,
+              "q": 0.79575
+            },
+            {
+              "uci": "e1c1",
+              "n": 1,
+              "p": 0.003115,
+              "prior": 0.001011,
+              "q": 0.12879
+            },
+            {
+              "uci": "c2d2",
+              "n": 0,
+              "p": 0.0,
+              "prior": 0.000583,
+              "q": null
+            }
+          ],
+          "nodes": 300,
+          "depth": 13,
+          "nps": 895,
+          "elapsed": 0.33580636978149414
+        },
+        {
+          "engine_move_idx": 3,
+          "expected": "c2h7",
+          "played": "c2h7",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 1.0,
+          "effective_prob": 1.0,
+          "prior": 0.99629,
+          "effective_prior": 0.99629,
+          "visits": 615,
+          "root_total": 615,
+          "q": 0.76272,
+          "prob_deficit": 0.0,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "c2h7",
+              "n": 615,
+              "p": 1.0,
+              "prior": 0.99629,
+              "q": 0.76272
+            },
+            {
+              "uci": "a2a3",
+              "n": 0,
+              "p": 0.0,
+              "prior": 0.001003,
+              "q": null
+            },
+            {
+              "uci": "e1c1",
+              "n": 0,
+              "p": 0.0,
+              "prior": 0.000457,
+              "q": null
+            }
+          ],
+          "nodes": 300,
+          "depth": 12,
+          "nps": 901,
+          "elapsed": 0.3338336944580078
+        }
+      ]
+    },
+    {
+      "PuzzleId": "mKlCJ",
+      "Rating": 1610.0,
+      "Themes": "advantage long middlegame",
+      "ExpectedMoves": "f6e4 d3e4 b7e4 g5e7 c7e7 d2a5",
+      "PlayedMoves": "f6e4 d3e4 b7e4 g5e7 c7e7 d2a5",
+      "Failed": false,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.8864098085364329,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "d3e4",
+          "played": "d3e4",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.963211,
+          "effective_prob": 0.963211,
+          "prior": 0.56397,
+          "effective_prior": 0.56397,
+          "visits": 288,
+          "root_total": 299,
+          "q": 0.44925,
+          "prob_deficit": 0.03678899999999996,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "d3e4",
+              "n": 288,
+              "p": 0.963211,
+              "prior": 0.56397,
+              "q": 0.44925
+            },
+            {
+              "uci": "d2e3",
+              "n": 3,
+              "p": 0.010033,
+              "prior": 0.093228,
+              "q": -0.51008
+            },
+            {
+              "uci": "d2f4",
+              "n": 2,
+              "p": 0.006689,
+              "prior": 0.065853,
+              "q": -0.53816
+            }
+          ],
+          "nodes": 300,
+          "depth": 12,
+          "nps": 948,
+          "elapsed": 0.31752681732177734
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "g5e7",
+          "played": "g5e7",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.976496,
+          "effective_prob": 0.976496,
+          "prior": 0.657604,
+          "effective_prior": 0.657604,
+          "visits": 457,
+          "root_total": 468,
+          "q": 0.37419,
+          "prob_deficit": 0.02350399999999997,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "g5e7",
+              "n": 457,
+              "p": 0.976496,
+              "prior": 0.657604,
+              "q": 0.37419
+            },
+            {
+              "uci": "e2c3",
+              "n": 3,
+              "p": 0.00641,
+              "prior": 0.062549,
+              "q": -0.29
+            },
+            {
+              "uci": "e2d4",
+              "n": 2,
+              "p": 0.004274,
+              "prior": 0.050553,
+              "q": -0.28108
+            }
+          ],
+          "nodes": 300,
+          "depth": 13,
+          "nps": 928,
+          "elapsed": 0.32429981231689453
+        },
+        {
+          "engine_move_idx": 3,
+          "expected": "d2a5",
+          "played": "d2a5",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.942416,
+          "effective_prob": 0.942416,
+          "prior": 0.305431,
+          "effective_prior": 0.305431,
+          "visits": 671,
+          "root_total": 712,
+          "q": 0.39034,
+          "prob_deficit": 0.05758399999999997,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "d2a5",
+              "n": 671,
+              "p": 0.942416,
+              "prior": 0.305431,
+              "q": 0.39034
+            },
+            {
+              "uci": "e2d4",
+              "n": 16,
+              "p": 0.022472,
+              "prior": 0.162395,
+              "q": -0.03855
+            },
+            {
+              "uci": "e2g3",
+              "n": 10,
+              "p": 0.014045,
+              "prior": 0.07948,
+              "q": -0.01378
+            }
+          ],
+          "nodes": 300,
+          "depth": 14,
+          "nps": 868,
+          "elapsed": 0.3463740348815918
+        }
+      ]
+    },
+    {
+      "PuzzleId": "cWvts",
+      "Rating": 1530.0,
+      "Themes": "advancedPawn crushing endgame master sacrifice short",
+      "ExpectedMoves": "g4d1 d8d1 e3d1 c3c2",
+      "PlayedMoves": "g4d1 d8d2",
+      "Failed": true,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.0,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "d8d1",
+          "played": "d8d2",
+          "correct": false,
+          "alt_mate": false,
+          "rank": 14,
+          "effective_rank": 14,
+          "in_top_k": false,
+          "prob": 0.0,
+          "effective_prob": 0.0,
+          "prior": 0.00041,
+          "effective_prior": 0.00041,
+          "visits": 0,
+          "root_total": 299,
+          "q": null,
+          "prob_deficit": 1.0,
+          "prob_gap_to_top1": 0.685619,
+          "top_moves": [
+            {
+              "uci": "d8d2",
+              "n": 205,
+              "p": 0.685619,
+              "prior": 0.963852,
+              "q": 0.08194
+            },
+            {
+              "uci": "d8d6",
+              "n": 35,
+              "p": 0.117057,
+              "prior": 0.003242,
+              "q": 0.15765
+            },
+            {
+              "uci": "d8e8",
+              "n": 18,
+              "p": 0.060201,
+              "prior": 0.009037,
+              "q": 0.14254
+            }
+          ],
+          "nodes": 300,
+          "depth": 9,
+          "nps": 865,
+          "elapsed": 0.3472752571105957
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "c3c2",
+          "played": "c3c2",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.976589,
+          "effective_prob": 0.976589,
+          "prior": 0.882732,
+          "effective_prior": 0.882732,
+          "visits": 292,
+          "root_total": 299,
+          "q": 0.97047,
+          "prob_deficit": 0.02341099999999996,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "c3c2",
+              "n": 292,
+              "p": 0.976589,
+              "prior": 0.882732,
+              "q": 0.97047
+            },
+            {
+              "uci": "a6a5",
+              "n": 1,
+              "p": 0.003344,
+              "prior": 0.013282,
+              "q": -0.80302
+            },
+            {
+              "uci": "g5g4",
+              "n": 1,
+              "p": 0.003344,
+              "prior": 0.005497,
+              "q": -0.8638
+            }
+          ],
+          "nodes": 300,
+          "depth": 9,
+          "nps": 853,
+          "elapsed": 0.35214900970458984
+        }
+      ]
+    },
+    {
+      "PuzzleId": "Qzl2a",
+      "Rating": 1880.0,
+      "Themes": "advantage opening short",
+      "ExpectedMoves": "e2f4 e7f5 f4g6 f5h4",
+      "PlayedMoves": "e2f4 e7f5 f4g6 f5h4",
+      "Failed": false,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.676645854515,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "e7f5",
+          "played": "e7f5",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.702341,
+          "effective_prob": 0.702341,
+          "prior": 0.047757,
+          "effective_prior": 0.047757,
+          "visits": 210,
+          "root_total": 299,
+          "q": 0.04885,
+          "prob_deficit": 0.297659,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "e7f5",
+              "n": 210,
+              "p": 0.702341,
+              "prior": 0.047757,
+              "q": 0.04885
+            },
+            {
+              "uci": "e7c6",
+              "n": 11,
+              "p": 0.036789,
+              "prior": 0.005369,
+              "q": -0.63539
+            },
+            {
+              "uci": "e7g8",
+              "n": 11,
+              "p": 0.036789,
+              "prior": 0.013395,
+              "q": -0.69449
+            }
+          ],
+          "nodes": 300,
+          "depth": 9,
+          "nps": 839,
+          "elapsed": 0.3584253787994385
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "f5h4",
+          "played": "f5h4",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.963415,
+          "effective_prob": 0.963415,
+          "prior": 0.462766,
+          "effective_prior": 0.462766,
+          "visits": 316,
+          "root_total": 328,
+          "q": 0.5355,
+          "prob_deficit": 0.03658499999999998,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "f5h4",
+              "n": 316,
+              "p": 0.963415,
+              "prior": 0.462766,
+              "q": 0.5355
+            },
+            {
+              "uci": "h7g6",
+              "n": 11,
+              "p": 0.033537,
+              "prior": 0.471171,
+              "q": -0.55588
+            },
+            {
+              "uci": "f7g6",
+              "n": 1,
+              "p": 0.003049,
+              "prior": 0.060467,
+              "q": -0.26001
+            }
+          ],
+          "nodes": 300,
+          "depth": 14,
+          "nps": 849,
+          "elapsed": 0.3541390895843506
+        }
+      ]
+    },
+    {
+      "PuzzleId": "Y7xEO",
+      "Rating": 1020.0,
+      "Themes": "crushing fork middlegame short",
+      "ExpectedMoves": "g2h3 d4f3 h2g2 f3d2",
+      "PlayedMoves": "g2h3 d4f3 h2g2 f3d2",
+      "Failed": false,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.9448160837640001,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "d4f3",
+          "played": "d4f3",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.956522,
+          "effective_prob": 0.956522,
+          "prior": 0.980296,
+          "effective_prior": 0.980296,
+          "visits": 286,
+          "root_total": 299,
+          "q": 0.84621,
+          "prob_deficit": 0.04347800000000002,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "d4f3",
+              "n": 286,
+              "p": 0.956522,
+              "prior": 0.980296,
+              "q": 0.84621
+            },
+            {
+              "uci": "d4f5",
+              "n": 7,
+              "p": 0.023411,
+              "prior": 0.000828,
+              "q": 0.09038
+            },
+            {
+              "uci": "e5e4",
+              "n": 1,
+              "p": 0.003344,
+              "prior": 0.00093,
+              "q": -0.02298
+            }
+          ],
+          "nodes": 300,
+          "depth": 13,
+          "nps": 846,
+          "elapsed": 0.35540127754211426
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "f3d2",
+          "played": "f3d2",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.987762,
+          "effective_prob": 0.987762,
+          "prior": 0.998094,
+          "effective_prior": 0.998094,
+          "visits": 565,
+          "root_total": 572,
+          "q": 0.87672,
+          "prob_deficit": 0.012237999999999971,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "f3d2",
+              "n": 565,
+              "p": 0.987762,
+              "prior": 0.998094,
+              "q": 0.87672
+            },
+            {
+              "uci": "h4h3",
+              "n": 1,
+              "p": 0.001748,
+              "prior": 0.000128,
+              "q": 0.83554
+            },
+            {
+              "uci": "e5e4",
+              "n": 1,
+              "p": 0.001748,
+              "prior": 0.000297,
+              "q": -0.33696
+            }
+          ],
+          "nodes": 300,
+          "depth": 13,
+          "nps": 820,
+          "elapsed": 0.3668253421783447
+        }
+      ]
+    },
+    {
+      "PuzzleId": "6OfgM",
+      "Rating": 1970.0,
+      "Themes": "crushing discoveredAttack long middlegame",
+      "ExpectedMoves": "c6b4 d2b4 d5b4 b3f7 g8f7 b1b4",
+      "PlayedMoves": "c6b4 d2b4 d5b4 b3f7 g8f7 b1b4",
+      "Failed": false,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.6180071810376039,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "d2b4",
+          "played": "d2b4",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.755853,
+          "effective_prob": 0.755853,
+          "prior": 0.139797,
+          "effective_prior": 0.139797,
+          "visits": 226,
+          "root_total": 299,
+          "q": 0.42688,
+          "prob_deficit": 0.244147,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "d2b4",
+              "n": 226,
+              "p": 0.755853,
+              "prior": 0.139797,
+              "q": 0.42688
+            },
+            {
+              "uci": "b3d5",
+              "n": 50,
+              "p": 0.167224,
+              "prior": 0.192772,
+              "q": 0.16679
+            },
+            {
+              "uci": "d2c1",
+              "n": 7,
+              "p": 0.023411,
+              "prior": 0.156021,
+              "q": -0.19884
+            }
+          ],
+          "nodes": 300,
+          "depth": 14,
+          "nps": 811,
+          "elapsed": 0.37064433097839355
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "b3f7",
+          "played": "b3f7",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.906445,
+          "effective_prob": 0.906445,
+          "prior": 0.569843,
+          "effective_prior": 0.569843,
+          "visits": 436,
+          "root_total": 481,
+          "q": 0.502,
+          "prob_deficit": 0.09355500000000005,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "b3f7",
+              "n": 436,
+              "p": 0.906445,
+              "prior": 0.569843,
+              "q": 0.502
+            },
+            {
+              "uci": "d1d7",
+              "n": 9,
+              "p": 0.018711,
+              "prior": 0.03306,
+              "q": 0.17088
+            },
+            {
+              "uci": "c5b7",
+              "n": 8,
+              "p": 0.016632,
+              "prior": 0.010159,
+              "q": -0.1716
+            }
+          ],
+          "nodes": 300,
+          "depth": 15,
+          "nps": 791,
+          "elapsed": 0.37970995903015137
+        },
+        {
+          "engine_move_idx": 3,
+          "expected": "b1b4",
+          "played": "b1b4",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.902017,
+          "effective_prob": 0.902017,
+          "prior": 0.072951,
+          "effective_prior": 0.072951,
+          "visits": 626,
+          "root_total": 694,
+          "q": 0.58172,
+          "prob_deficit": 0.09798300000000004,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "b1b4",
+              "n": 626,
+              "p": 0.902017,
+              "prior": 0.072951,
+              "q": 0.58172
+            },
+            {
+              "uci": "d1d7",
+              "n": 33,
+              "p": 0.04755,
+              "prior": 0.60496,
+              "q": -0.13998
+            },
+            {
+              "uci": "d1d8",
+              "n": 15,
+              "p": 0.021614,
+              "prior": 0.156746,
+              "q": 0.17398
+            }
+          ],
+          "nodes": 300,
+          "depth": 14,
+          "nps": 843,
+          "elapsed": 0.3564918041229248
+        }
+      ]
+    },
+    {
+      "PuzzleId": "m5fxC",
+      "Rating": 1240.0,
+      "Themes": "advantage endgame fork short",
+      "ExpectedMoves": "d5c4 b5d6 e8d7 d6c4",
+      "PlayedMoves": "d5c4 b5d6 e8d7 d6c4",
+      "Failed": false,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.9559869175000001,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "b5d6",
+          "played": "b5d6",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.963211,
+          "effective_prob": 0.963211,
+          "prior": 0.935888,
+          "effective_prior": 0.935888,
+          "visits": 288,
+          "root_total": 299,
+          "q": 0.90225,
+          "prob_deficit": 0.03678899999999996,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "b5d6",
+              "n": 288,
+              "p": 0.963211,
+              "prior": 0.935888,
+              "q": 0.90225
+            },
+            {
+              "uci": "b5a7",
+              "n": 4,
+              "p": 0.013378,
+              "prior": 0.033706,
+              "q": -0.79206
+            },
+            {
+              "uci": "b5c7",
+              "n": 2,
+              "p": 0.006689,
+              "prior": 0.009226,
+              "q": -0.84704
+            }
+          ],
+          "nodes": 300,
+          "depth": 9,
+          "nps": 886,
+          "elapsed": 0.3391742706298828
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "d6c4",
+          "played": "d6c4",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.9925,
+          "effective_prob": 0.9925,
+          "prior": 0.990312,
+          "effective_prior": 0.990312,
+          "visits": 397,
+          "root_total": 400,
+          "q": 0.9383,
+          "prob_deficit": 0.007499999999999951,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "d6c4",
+              "n": 397,
+              "p": 0.9925,
+              "prior": 0.990312,
+              "q": 0.9383
+            },
+            {
+              "uci": "d6b7",
+              "n": 1,
+              "p": 0.0025,
+              "prior": 0.005578,
+              "q": -0.14888
+            },
+            {
+              "uci": "d6f5",
+              "n": 1,
+              "p": 0.0025,
+              "prior": 0.003415,
+              "q": -0.42496
+            }
+          ],
+          "nodes": 300,
+          "depth": 8,
+          "nps": 833,
+          "elapsed": 0.36092042922973633
+        }
+      ]
+    },
+    {
+      "PuzzleId": "RamTo",
+      "Rating": 1690.0,
+      "Themes": "advantage long opening skewer",
+      "ExpectedMoves": "e4d4 e7f6 e1e8 d8e8 d4f4 f6a1",
+      "PlayedMoves": "e4d4 e7f6 e1e8 d8e8 d4f4 f6a1",
+      "Failed": false,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.9318602079952006,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "e7f6",
+          "played": "e7f6",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.943144,
+          "effective_prob": 0.943144,
+          "prior": 0.420116,
+          "effective_prior": 0.420116,
+          "visits": 282,
+          "root_total": 299,
+          "q": 0.36073,
+          "prob_deficit": 0.05685600000000002,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "e7f6",
+              "n": 282,
+              "p": 0.943144,
+              "prior": 0.420116,
+              "q": 0.36073
+            },
+            {
+              "uci": "e7c5",
+              "n": 6,
+              "p": 0.020067,
+              "prior": 0.14297,
+              "q": -0.26179
+            },
+            {
+              "uci": "d7c5",
+              "n": 5,
+              "p": 0.016722,
+              "prior": 0.158634,
+              "q": -0.41405
+            }
+          ],
+          "nodes": 300,
+          "depth": 10,
+          "nps": 779,
+          "elapsed": 0.38607168197631836
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "d8e8",
+          "played": "d8e8",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.994135,
+          "effective_prob": 0.994135,
+          "prior": 0.921136,
+          "effective_prior": 0.921136,
+          "visits": 339,
+          "root_total": 341,
+          "q": 0.4758,
+          "prob_deficit": 0.005865000000000009,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "d8e8",
+              "n": 339,
+              "p": 0.994135,
+              "prior": 0.921136,
+              "q": 0.4758
+            },
+            {
+              "uci": "d7f8",
+              "n": 1,
+              "p": 0.002933,
+              "prior": 0.02644,
+              "q": -0.91572
+            },
+            {
+              "uci": "g8g7",
+              "n": 1,
+              "p": 0.002933,
+              "prior": 0.052425,
+              "q": -0.93299
+            }
+          ],
+          "nodes": 300,
+          "depth": 6,
+          "nps": 676,
+          "elapsed": 0.4441368579864502
+        },
+        {
+          "engine_move_idx": 3,
+          "expected": "f6a1",
+          "played": "f6a1",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.993865,
+          "effective_prob": 0.993865,
+          "prior": 0.880966,
+          "effective_prior": 0.880966,
+          "visits": 324,
+          "root_total": 326,
+          "q": 0.43447,
+          "prob_deficit": 0.0061350000000000016,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "f6a1",
+              "n": 324,
+              "p": 0.993865,
+              "prior": 0.880966,
+              "q": 0.43447
+            },
+            {
+              "uci": "f6g7",
+              "n": 1,
+              "p": 0.003067,
+              "prior": 0.038354,
+              "q": -0.23959
+            },
+            {
+              "uci": "e8e7",
+              "n": 1,
+              "p": 0.003067,
+              "prior": 0.039811,
+              "q": -0.64243
+            }
+          ],
+          "nodes": 300,
+          "depth": 10,
+          "nps": 840,
+          "elapsed": 0.35767674446105957
+        }
+      ]
+    },
+    {
+      "PuzzleId": "CPzah",
+      "Rating": 1060.0,
+      "Themes": "crushing endgame fork short",
+      "ExpectedMoves": "c8d7 d5f6 d7e7 f6h5",
+      "PlayedMoves": "c8d7 d5f6 d7e7 f6h5",
+      "Failed": false,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.9550906666500001,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "d5f6",
+          "played": "d5f6",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.959866,
+          "effective_prob": 0.959866,
+          "prior": 0.346227,
+          "effective_prior": 0.346227,
+          "visits": 287,
+          "root_total": 299,
+          "q": 0.71108,
+          "prob_deficit": 0.040134,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "d5f6",
+              "n": 287,
+              "p": 0.959866,
+              "prior": 0.346227,
+              "q": 0.71108
+            },
+            {
+              "uci": "f2f5",
+              "n": 5,
+              "p": 0.016722,
+              "prior": 0.227117,
+              "q": -0.42421
+            },
+            {
+              "uci": "f2f1",
+              "n": 2,
+              "p": 0.006689,
+              "prior": 0.149011,
+              "q": -0.59877
+            }
+          ],
+          "nodes": 300,
+          "depth": 11,
+          "nps": 1000,
+          "elapsed": 0.3006734848022461
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "f6h5",
+          "played": "f6h5",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.995025,
+          "effective_prob": 0.995025,
+          "prior": 0.982783,
+          "effective_prior": 0.982783,
+          "visits": 400,
+          "root_total": 402,
+          "q": 0.74852,
+          "prob_deficit": 0.004974999999999952,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "f6h5",
+              "n": 400,
+              "p": 0.995025,
+              "prior": 0.982783,
+              "q": 0.74852
+            },
+            {
+              "uci": "f2f5",
+              "n": 1,
+              "p": 0.002488,
+              "prior": 0.002471,
+              "q": -0.05585
+            },
+            {
+              "uci": "f6d5",
+              "n": 1,
+              "p": 0.002488,
+              "prior": 0.007188,
+              "q": -0.28047
+            }
+          ],
+          "nodes": 300,
+          "depth": 11,
+          "nps": 979,
+          "elapsed": 0.30724382400512695
+        }
+      ]
+    },
+    {
+      "PuzzleId": "i5YnO",
+      "Rating": 1830.0,
+      "Themes": "mate mateIn2 opening sacrifice short",
+      "ExpectedMoves": "d6e5 f2f4 e5e4 f1d3",
+      "PlayedMoves": "d6e5 f2f4 e5e4 f1d3",
+      "Failed": false,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.628763,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "f2f4",
+          "played": "f2f4",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.628763,
+          "effective_prob": 0.628763,
+          "prior": 0.05184,
+          "effective_prior": 0.05184,
+          "visits": 188,
+          "root_total": 299,
+          "q": 0.98009,
+          "prob_deficit": 0.37123700000000004,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "f2f4",
+              "n": 188,
+              "p": 0.628763,
+              "prior": 0.05184,
+              "q": 0.98009
+            },
+            {
+              "uci": "e1c1",
+              "n": 40,
+              "p": 0.133779,
+              "prior": 0.052336,
+              "q": -0.61881
+            },
+            {
+              "uci": "e4g5",
+              "n": 31,
+              "p": 0.103679,
+              "prior": 0.212839,
+              "q": -0.70284
+            }
+          ],
+          "nodes": 300,
+          "depth": 5,
+          "nps": 2398,
+          "elapsed": 0.12585687637329102
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "f1d3",
+          "played": "f1d3",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 1.0,
+          "effective_prob": 1.0,
+          "prior": 0.498136,
+          "effective_prior": 0.498136,
+          "visits": 187,
+          "root_total": 187,
+          "q": 1.0,
+          "prob_deficit": 0.0,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "f1d3",
+              "n": 187,
+              "p": 1.0,
+              "prior": 0.498136,
+              "q": 1.0
+            },
+            {
+              "uci": "d2d3",
+              "n": 0,
+              "p": 0.0,
+              "prior": 0.068043,
+              "q": null
+            },
+            {
+              "uci": "e1c1",
+              "n": 0,
+              "p": 0.0,
+              "prior": 0.03727,
+              "q": null
+            }
+          ],
+          "nodes": 1,
+          "depth": 1,
+          "nps": 16533,
+          "elapsed": 0.0006022453308105469
+        }
+      ]
+    },
+    {
+      "PuzzleId": "k8iJq",
+      "Rating": 1450.0,
+      "Themes": "crushing endgame short skewer",
+      "ExpectedMoves": "e7d7 h8d8 d7c6 d8d2",
+      "PlayedMoves": "e7d7 h8d8 d7c6 d8d2",
+      "Failed": false,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.381271,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "h8d8",
+          "played": "h8d8",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.381271,
+          "effective_prob": 0.381271,
+          "prior": 0.01698,
+          "effective_prior": 0.01698,
+          "visits": 114,
+          "root_total": 299,
+          "q": 0.73279,
+          "prob_deficit": 0.618729,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "h8d8",
+              "n": 114,
+              "p": 0.381271,
+              "prior": 0.01698,
+              "q": 0.73279
+            },
+            {
+              "uci": "c6e5",
+              "n": 53,
+              "p": 0.177258,
+              "prior": 0.268526,
+              "q": -0.97482
+            },
+            {
+              "uci": "c6b8",
+              "n": 39,
+              "p": 0.130435,
+              "prior": 0.096342,
+              "q": -0.92664
+            }
+          ],
+          "nodes": 300,
+          "depth": 10,
+          "nps": 890,
+          "elapsed": 0.33748364448547363
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "d8d2",
+          "played": "d8d2",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 1.0,
+          "effective_prob": 1.0,
+          "prior": 0.63804,
+          "effective_prior": 0.63804,
+          "visits": 376,
+          "root_total": 376,
+          "q": 0.76341,
+          "prob_deficit": 0.0,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "d8d2",
+              "n": 376,
+              "p": 1.0,
+              "prior": 0.63804,
+              "q": 0.76341
+            },
+            {
+              "uci": "d8c8",
+              "n": 0,
+              "p": 0.0,
+              "prior": 0.05963,
+              "q": null
+            },
+            {
+              "uci": "d8h8",
+              "n": 0,
+              "p": 0.0,
+              "prior": 0.02031,
+              "q": null
+            }
+          ],
+          "nodes": 300,
+          "depth": 11,
+          "nps": 967,
+          "elapsed": 0.3106362819671631
+        }
+      ]
+    },
+    {
+      "PuzzleId": "MMdTZ",
+      "Rating": 1510.0,
+      "Themes": "clearance crushing middlegame short",
+      "ExpectedMoves": "e5d6 f4f7 g7g8 f3f6",
+      "PlayedMoves": "e5d6 f4f7 g7g8 d3e4",
+      "Failed": true,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.118517244571,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "f4f7",
+          "played": "f4f7",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.494983,
+          "effective_prob": 0.494983,
+          "prior": 0.575819,
+          "effective_prior": 0.575819,
+          "visits": 148,
+          "root_total": 299,
+          "q": -0.52146,
+          "prob_deficit": 0.505017,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "f4f7",
+              "n": 148,
+              "p": 0.494983,
+              "prior": 0.575819,
+              "q": -0.52146
+            },
+            {
+              "uci": "d3f1",
+              "n": 80,
+              "p": 0.267559,
+              "prior": 0.173249,
+              "q": -0.5287
+            },
+            {
+              "uci": "d3e4",
+              "n": 65,
+              "p": 0.217391,
+              "prior": 0.092125,
+              "q": -0.54014
+            }
+          ],
+          "nodes": 300,
+          "depth": 11,
+          "nps": 975,
+          "elapsed": 0.3081033229827881
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "f3f6",
+          "played": "d3e4",
+          "correct": false,
+          "alt_mate": false,
+          "rank": 2,
+          "effective_rank": 2,
+          "in_top_k": true,
+          "prob": 0.239437,
+          "effective_prob": 0.239437,
+          "prior": 0.035305,
+          "effective_prior": 0.035305,
+          "visits": 102,
+          "root_total": 426,
+          "q": 0.27723,
+          "prob_deficit": 0.760563,
+          "prob_gap_to_top1": 0.293427,
+          "top_moves": [
+            {
+              "uci": "d3e4",
+              "n": 227,
+              "p": 0.532864,
+              "prior": 0.389353,
+              "q": -0.34194
+            },
+            {
+              "uci": "f3f6",
+              "n": 102,
+              "p": 0.239437,
+              "prior": 0.035305,
+              "q": 0.27723
+            },
+            {
+              "uci": "c4c5",
+              "n": 30,
+              "p": 0.070423,
+              "prior": 0.049096,
+              "q": -0.39694
+            }
+          ],
+          "nodes": 300,
+          "depth": 9,
+          "nps": 1064,
+          "elapsed": 0.28281164169311523
+        }
+      ]
+    },
+    {
+      "PuzzleId": "pDUux",
+      "Rating": 1380.0,
+      "Themes": "crushing discoveredAttack kingsideAttack middlegame sacrifice short",
+      "ExpectedMoves": "g6h6 h3h6 g7h6 g5e6",
+      "PlayedMoves": "g6h6 h3g2",
+      "Failed": true,
+      "AltMate": false,
+      "ExpectedSolveProb": 1.1182336000000001e-05,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "h3h6",
+          "played": "h3g2",
+          "correct": false,
+          "alt_mate": false,
+          "rank": 7,
+          "effective_rank": 7,
+          "in_top_k": false,
+          "prob": 0.003344,
+          "effective_prob": 0.003344,
+          "prior": 0.009138,
+          "effective_prior": 0.009138,
+          "visits": 1,
+          "root_total": 299,
+          "q": -0.67761,
+          "prob_deficit": 0.996656,
+          "prob_gap_to_top1": 0.645485,
+          "top_moves": [
+            {
+              "uci": "h3g2",
+              "n": 194,
+              "p": 0.648829,
+              "prior": 0.2299,
+              "q": -0.24106
+            },
+            {
+              "uci": "h3f3",
+              "n": 49,
+              "p": 0.16388,
+              "prior": 0.345234,
+              "q": -0.38486
+            },
+            {
+              "uci": "h3g3",
+              "n": 43,
+              "p": 0.143813,
+              "prior": 0.293243,
+              "q": -0.36683
+            }
+          ],
+          "nodes": 300,
+          "depth": 9,
+          "nps": 962,
+          "elapsed": 0.3123972415924072
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "g5e6",
+          "played": "g5f3",
+          "correct": false,
+          "alt_mate": false,
+          "rank": 4,
+          "effective_rank": 4,
+          "in_top_k": false,
+          "prob": 0.003344,
+          "effective_prob": 0.003344,
+          "prior": 0.005914,
+          "effective_prior": 0.005914,
+          "visits": 1,
+          "root_total": 299,
+          "q": -0.8477,
+          "prob_deficit": 0.996656,
+          "prob_gap_to_top1": 0.511706,
+          "top_moves": [
+            {
+              "uci": "g5f3",
+              "n": 154,
+              "p": 0.51505,
+              "prior": 0.52015,
+              "q": -0.74097
+            },
+            {
+              "uci": "g5h3",
+              "n": 100,
+              "p": 0.334448,
+              "prior": 0.247545,
+              "q": -0.72096
+            },
+            {
+              "uci": "f4f5",
+              "n": 29,
+              "p": 0.09699,
+              "prior": 0.081867,
+              "q": -0.73364
+            }
+          ],
+          "nodes": 300,
+          "depth": 9,
+          "nps": 990,
+          "elapsed": 0.30362629890441895
+        }
+      ]
+    },
+    {
+      "PuzzleId": "tvdbN",
+      "Rating": 1330.0,
+      "Themes": "deflection kingsideAttack master mate mateIn2 middlegame short",
+      "ExpectedMoves": "g3h1 e5h2 g1f1 h2h1",
+      "PlayedMoves": "g3h1 e5h2 g1f1 h2h1",
+      "Failed": false,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.953177,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "e5h2",
+          "played": "e5h2",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.953177,
+          "effective_prob": 0.953177,
+          "prior": 0.483279,
+          "effective_prior": 0.483279,
+          "visits": 285,
+          "root_total": 299,
+          "q": 0.98776,
+          "prob_deficit": 0.04682299999999995,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "e5h2",
+              "n": 285,
+              "p": 0.953177,
+              "prior": 0.483279,
+              "q": 0.98776
+            },
+            {
+              "uci": "g4d1",
+              "n": 8,
+              "p": 0.026756,
+              "prior": 0.218767,
+              "q": -0.11782
+            },
+            {
+              "uci": "c8b7",
+              "n": 1,
+              "p": 0.003344,
+              "prior": 0.013614,
+              "q": -0.63657
+            }
+          ],
+          "nodes": 300,
+          "depth": 3,
+          "nps": 8570,
+          "elapsed": 0.03606390953063965
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "h2h1",
+          "played": "h2h1",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 1.0,
+          "effective_prob": 1.0,
+          "prior": 0.960621,
+          "effective_prior": 0.960621,
+          "visits": 283,
+          "root_total": 284,
+          "q": 1.0,
+          "prob_deficit": 0.0,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "h2h1",
+              "n": 283,
+              "p": 1.0,
+              "prior": 0.960621,
+              "q": 1.0
+            },
+            {
+              "uci": "g4d1",
+              "n": 1,
+              "p": 0.0,
+              "prior": 0.024734,
+              "q": -0.66269
+            },
+            {
+              "uci": "b6f2",
+              "n": 0,
+              "p": 0.0,
+              "prior": 0.004743,
+              "q": null
+            }
+          ],
+          "nodes": 1,
+          "depth": 1,
+          "nps": 12218,
+          "elapsed": 0.0007250308990478516
+        }
+      ]
+    },
+    {
+      "PuzzleId": "graDM",
+      "Rating": 1630.0,
+      "Themes": "crushing middlegame short",
+      "ExpectedMoves": "e4d6 b6d6 e5d6 d5f6",
+      "PlayedMoves": "e4d6 e8d7",
+      "Failed": true,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.325529341137,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "b6d6",
+          "played": "e8d7",
+          "correct": false,
+          "alt_mate": false,
+          "rank": 3,
+          "effective_rank": 3,
+          "in_top_k": true,
+          "prob": 0.333333,
+          "effective_prob": 0.333333,
+          "prior": 0.048699,
+          "effective_prior": 0.048699,
+          "visits": 1,
+          "root_total": 3,
+          "q": -0.75757,
+          "prob_deficit": 0.666667,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "e8d7",
+              "n": 1,
+              "p": 0.333333,
+              "prior": 0.697219,
+              "q": -0.29481
+            },
+            {
+              "uci": "e8f8",
+              "n": 1,
+              "p": 0.333333,
+              "prior": 0.254082,
+              "q": -0.51631
+            },
+            {
+              "uci": "b6d6",
+              "n": 1,
+              "p": 0.333333,
+              "prior": 0.048699,
+              "q": -0.75757
+            }
+          ],
+          "nodes": 4,
+          "depth": 1,
+          "nps": 388,
+          "elapsed": 0.010979652404785156
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "d5f6",
+          "played": "d5f6",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.976589,
+          "effective_prob": 0.976589,
+          "prior": 0.992438,
+          "effective_prior": 0.992438,
+          "visits": 292,
+          "root_total": 299,
+          "q": 0.77218,
+          "prob_deficit": 0.02341099999999996,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "d5f6",
+              "n": 292,
+              "p": 0.976589,
+              "prior": 0.992438,
+              "q": 0.77218
+            },
+            {
+              "uci": "d5f4",
+              "n": 1,
+              "p": 0.003344,
+              "prior": 0.001349,
+              "q": -0.77013
+            },
+            {
+              "uci": "g8g4",
+              "n": 1,
+              "p": 0.003344,
+              "prior": 0.000292,
+              "q": -0.91222
+            }
+          ],
+          "nodes": 300,
+          "depth": 11,
+          "nps": 656,
+          "elapsed": 0.4581291675567627
+        }
+      ]
+    },
+    {
+      "PuzzleId": "SGCh9",
+      "Rating": 1900.0,
+      "Themes": "advancedPawn crushing endgame long rookEndgame",
+      "ExpectedMoves": "b5c5 e3e2 c5c1 c8d8 d5c5 d8d1",
+      "PlayedMoves": "b5c5 e3e2 c5c1 c8d8 d5c5 d8d1",
+      "Failed": false,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.7575879397996957,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "e3e2",
+          "played": "e3e2",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.816054,
+          "effective_prob": 0.816054,
+          "prior": 0.473412,
+          "effective_prior": 0.473412,
+          "visits": 244,
+          "root_total": 299,
+          "q": 0.1256,
+          "prob_deficit": 0.18394600000000005,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "e3e2",
+              "n": 244,
+              "p": 0.816054,
+              "prior": 0.473412,
+              "q": 0.1256
+            },
+            {
+              "uci": "c8d8",
+              "n": 27,
+              "p": 0.090301,
+              "prior": 0.194786,
+              "q": -0.76201
+            },
+            {
+              "uci": "c8e8",
+              "n": 19,
+              "p": 0.063545,
+              "prior": 0.074774,
+              "q": -0.74679
+            }
+          ],
+          "nodes": 300,
+          "depth": 12,
+          "nps": 559,
+          "elapsed": 0.537405252456665
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "c8d8",
+          "played": "c8d8",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.961066,
+          "effective_prob": 0.961066,
+          "prior": 0.43067,
+          "effective_prior": 0.43067,
+          "visits": 469,
+          "root_total": 488,
+          "q": 0.47581,
+          "prob_deficit": 0.038934000000000024,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "c8d8",
+              "n": 469,
+              "p": 0.961066,
+              "prior": 0.43067,
+              "q": 0.47581
+            },
+            {
+              "uci": "h5h4",
+              "n": 6,
+              "p": 0.012295,
+              "prior": 0.094147,
+              "q": -0.82869
+            },
+            {
+              "uci": "c8e8",
+              "n": 6,
+              "p": 0.012295,
+              "prior": 0.139978,
+              "q": -0.9085
+            }
+          ],
+          "nodes": 300,
+          "depth": 18,
+          "nps": 707,
+          "elapsed": 0.42521047592163086
+        },
+        {
+          "engine_move_idx": 3,
+          "expected": "d8d1",
+          "played": "d8d1",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.965964,
+          "effective_prob": 0.965964,
+          "prior": 0.220545,
+          "effective_prior": 0.220545,
+          "visits": 596,
+          "root_total": 617,
+          "q": 0.71993,
+          "prob_deficit": 0.034035999999999955,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "d8d1",
+              "n": 596,
+              "p": 0.965964,
+              "prior": 0.220545,
+              "q": 0.71993
+            },
+            {
+              "uci": "d8d2",
+              "n": 17,
+              "p": 0.027553,
+              "prior": 0.721988,
+              "q": -0.77021
+            },
+            {
+              "uci": "d8d3",
+              "n": 1,
+              "p": 0.001621,
+              "prior": 0.005465,
+              "q": -0.93649
+            }
+          ],
+          "nodes": 300,
+          "depth": 17,
+          "nps": 719,
+          "elapsed": 0.41799235343933105
+        }
+      ]
+    },
+    {
+      "PuzzleId": "seoV5",
+      "Rating": 1600.0,
+      "Themes": "crushing middlegame short",
+      "ExpectedMoves": "e1b1 c8c3 b1b6 c3f3",
+      "PlayedMoves": "e1b1 b6d4",
+      "Failed": true,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.0032657136160000005,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "c8c3",
+          "played": "b6d4",
+          "correct": false,
+          "alt_mate": false,
+          "rank": 8,
+          "effective_rank": 8,
+          "in_top_k": false,
+          "prob": 0.003344,
+          "effective_prob": 0.003344,
+          "prior": 0.002055,
+          "effective_prior": 0.002055,
+          "visits": 1,
+          "root_total": 299,
+          "q": -0.43746,
+          "prob_deficit": 0.996656,
+          "prob_gap_to_top1": 0.608696,
+          "top_moves": [
+            {
+              "uci": "b6d4",
+              "n": 183,
+              "p": 0.61204,
+              "prior": 0.293547,
+              "q": -0.09355
+            },
+            {
+              "uci": "b6c7",
+              "n": 78,
+              "p": 0.26087,
+              "prior": 0.457436,
+              "q": -0.17955
+            },
+            {
+              "uci": "b6c6",
+              "n": 15,
+              "p": 0.050167,
+              "prior": 0.10507,
+              "q": -0.18693
+            }
+          ],
+          "nodes": 300,
+          "depth": 11,
+          "nps": 710,
+          "elapsed": 0.422959566116333
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "c3f3",
+          "played": "c3f3",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.976589,
+          "effective_prob": 0.976589,
+          "prior": 0.997128,
+          "effective_prior": 0.997128,
+          "visits": 292,
+          "root_total": 299,
+          "q": 0.83976,
+          "prob_deficit": 0.02341099999999996,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "c3f3",
+              "n": 292,
+              "p": 0.976589,
+              "prior": 0.997128,
+              "q": 0.83976
+            },
+            {
+              "uci": "a7b6",
+              "n": 1,
+              "p": 0.003344,
+              "prior": 0.00204,
+              "q": -0.90956
+            },
+            {
+              "uci": "c3c8",
+              "n": 1,
+              "p": 0.003344,
+              "prior": 5.7e-05,
+              "q": -0.96201
+            }
+          ],
+          "nodes": 300,
+          "depth": 11,
+          "nps": 942,
+          "elapsed": 0.3191545009613037
+        }
+      ]
+    },
+    {
+      "PuzzleId": "4CZVD",
+      "Rating": 2390.0,
+      "Themes": "advantage attackingF2F7 fork long middlegame",
+      "ExpectedMoves": "g4h5 c2c4 d5d8 e5f7 e8g8 f7d8",
+      "PlayedMoves": "g4h5 c2c4 d5d8 b2b4",
+      "Failed": true,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.0007153444571052,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "c2c4",
+          "played": "c2c4",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.237458,
+          "effective_prob": 0.237458,
+          "prior": 0.003037,
+          "effective_prior": 0.003037,
+          "visits": 71,
+          "root_total": 299,
+          "q": -0.11942,
+          "prob_deficit": 0.762542,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "c2c4",
+              "n": 71,
+              "p": 0.237458,
+              "prior": 0.003037,
+              "q": -0.11942
+            },
+            {
+              "uci": "c2c3",
+              "n": 36,
+              "p": 0.120401,
+              "prior": 0.044078,
+              "q": -0.18277
+            },
+            {
+              "uci": "f2f7",
+              "n": 31,
+              "p": 0.103679,
+              "prior": 0.879869,
+              "q": -0.82268
+            }
+          ],
+          "nodes": 300,
+          "depth": 9,
+          "nps": 746,
+          "elapsed": 0.402801513671875
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "e5f7",
+          "played": "b2b4",
+          "correct": false,
+          "alt_mate": false,
+          "rank": 25,
+          "effective_rank": 25,
+          "in_top_k": false,
+          "prob": 0.003106,
+          "effective_prob": 0.003106,
+          "prior": 0.002341,
+          "effective_prior": 0.002341,
+          "visits": 1,
+          "root_total": 322,
+          "q": -0.41641,
+          "prob_deficit": 0.996894,
+          "prob_gap_to_top1": 0.34472,
+          "top_moves": [
+            {
+              "uci": "b2b4",
+              "n": 112,
+              "p": 0.347826,
+              "prior": 0.001631,
+              "q": -0.17373
+            },
+            {
+              "uci": "f2f7",
+              "n": 36,
+              "p": 0.111801,
+              "prior": 0.878838,
+              "q": -0.81526
+            },
+            {
+              "uci": "h2h3",
+              "n": 32,
+              "p": 0.099379,
+              "prior": 0.011002,
+              "q": -0.23436
+            }
+          ],
+          "nodes": 300,
+          "depth": 9,
+          "nps": 752,
+          "elapsed": 0.3996005058288574
+        },
+        {
+          "engine_move_idx": 3,
+          "expected": "f7d8",
+          "played": "f7d8",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.9699,
+          "effective_prob": 0.9699,
+          "prior": 0.507922,
+          "effective_prior": 0.507922,
+          "visits": 290,
+          "root_total": 299,
+          "q": 0.60695,
+          "prob_deficit": 0.030100000000000016,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "f7d8",
+              "n": 290,
+              "p": 0.9699,
+              "prior": 0.507922,
+              "q": 0.60695
+            },
+            {
+              "uci": "a1e1",
+              "n": 2,
+              "p": 0.006689,
+              "prior": 0.12993,
+              "q": -0.64744
+            },
+            {
+              "uci": "g3e5",
+              "n": 2,
+              "p": 0.006689,
+              "prior": 0.153418,
+              "q": -0.73304
+            }
+          ],
+          "nodes": 300,
+          "depth": 14,
+          "nps": 658,
+          "elapsed": 0.45652270317077637
+        }
+      ]
+    },
+    {
+      "PuzzleId": "vBZZa",
+      "Rating": 2200.0,
+      "Themes": "advantage middlegame pin short",
+      "ExpectedMoves": "d2g2 e5h2 c6f3 h3f3",
+      "PlayedMoves": "d2g2 e5h2 c6f3 h3f3",
+      "Failed": false,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.902234685494,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "e5h2",
+          "played": "e5h2",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.959866,
+          "effective_prob": 0.959866,
+          "prior": 0.119674,
+          "effective_prior": 0.119674,
+          "visits": 287,
+          "root_total": 299,
+          "q": 0.79075,
+          "prob_deficit": 0.040134,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "e5h2",
+              "n": 287,
+              "p": 0.959866,
+              "prior": 0.119674,
+              "q": 0.79075
+            },
+            {
+              "uci": "e5c3",
+              "n": 3,
+              "p": 0.010033,
+              "prior": 0.098748,
+              "q": -0.19673
+            },
+            {
+              "uci": "e8b8",
+              "n": 2,
+              "p": 0.006689,
+              "prior": 0.058177,
+              "q": -0.37378
+            }
+          ],
+          "nodes": 300,
+          "depth": 13,
+          "nps": 1032,
+          "elapsed": 0.29161834716796875
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "h3f3",
+          "played": "h3f3",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.939959,
+          "effective_prob": 0.939959,
+          "prior": 0.461774,
+          "effective_prior": 0.461774,
+          "visits": 454,
+          "root_total": 483,
+          "q": 0.78257,
+          "prob_deficit": 0.06004100000000001,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "h3f3",
+              "n": 454,
+              "p": 0.939959,
+              "prior": 0.461774,
+              "q": 0.78257
+            },
+            {
+              "uci": "h2g3",
+              "n": 13,
+              "p": 0.026915,
+              "prior": 0.077827,
+              "q": 0.54899
+            },
+            {
+              "uci": "h3h4",
+              "n": 6,
+              "p": 0.012422,
+              "prior": 0.17436,
+              "q": -0.22567
+            }
+          ],
+          "nodes": 300,
+          "depth": 14,
+          "nps": 749,
+          "elapsed": 0.4010813236236572
+        }
+      ]
+    },
+    {
+      "PuzzleId": "ub6Y9",
+      "Rating": 2500.0,
+      "Themes": "crushing defensiveMove endgame pawnEndgame quietMove veryLong",
+      "ExpectedMoves": "g6g5 a2a4 f6f5 e4f5 g5f5 b4b5 a6b5 a4a5",
+      "PlayedMoves": "g6g5 a2a4 f6f5 b4b5",
+      "Failed": true,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.0018961555014682364,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "a2a4",
+          "played": "a2a4",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.762542,
+          "effective_prob": 0.762542,
+          "prior": 0.372285,
+          "effective_prior": 0.372285,
+          "visits": 228,
+          "root_total": 299,
+          "q": 0.12104,
+          "prob_deficit": 0.23745799999999995,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "a2a4",
+              "n": 228,
+              "p": 0.762542,
+              "prior": 0.372285,
+              "q": 0.12104
+            },
+            {
+              "uci": "d2c3",
+              "n": 63,
+              "p": 0.210702,
+              "prior": 0.514182,
+              "q": -0.42568
+            },
+            {
+              "uci": "a2a3",
+              "n": 1,
+              "p": 0.003344,
+              "prior": 0.064829,
+              "q": -0.80853
+            }
+          ],
+          "nodes": 300,
+          "depth": 13,
+          "nps": 711,
+          "elapsed": 0.42218899726867676
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "e4f5",
+          "played": "b4b5",
+          "correct": false,
+          "alt_mate": false,
+          "rank": 2,
+          "effective_rank": 2,
+          "in_top_k": true,
+          "prob": 0.045977,
+          "effective_prob": 0.045977,
+          "prior": 0.411352,
+          "effective_prior": 0.411352,
+          "visits": 16,
+          "root_total": 348,
+          "q": -0.15995,
+          "prob_deficit": 0.954023,
+          "prob_gap_to_top1": 0.8879309999999999,
+          "top_moves": [
+            {
+              "uci": "b4b5",
+              "n": 325,
+              "p": 0.933908,
+              "prior": 0.407899,
+              "q": 0.49644
+            },
+            {
+              "uci": "e4f5",
+              "n": 16,
+              "p": 0.045977,
+              "prior": 0.411352,
+              "q": -0.15995
+            },
+            {
+              "uci": "d2c3",
+              "n": 2,
+              "p": 0.005747,
+              "prior": 0.119616,
+              "q": -0.72245
+            }
+          ],
+          "nodes": 300,
+          "depth": 16,
+          "nps": 683,
+          "elapsed": 0.43972158432006836
+        },
+        {
+          "engine_move_idx": 3,
+          "expected": "b4b5",
+          "played": "d2c3",
+          "correct": false,
+          "alt_mate": false,
+          "rank": 2,
+          "effective_rank": 2,
+          "in_top_k": true,
+          "prob": 0.083067,
+          "effective_prob": 0.083067,
+          "prior": 0.501975,
+          "effective_prior": 0.501975,
+          "visits": 26,
+          "root_total": 313,
+          "q": -0.26244,
+          "prob_deficit": 0.916933,
+          "prob_gap_to_top1": 0.824281,
+          "top_moves": [
+            {
+              "uci": "d2c3",
+              "n": 284,
+              "p": 0.907348,
+              "prior": 0.418524,
+              "q": 0.23611
+            },
+            {
+              "uci": "b4b5",
+              "n": 26,
+              "p": 0.083067,
+              "prior": 0.501975,
+              "q": -0.26244
+            },
+            {
+              "uci": "a4a5",
+              "n": 2,
+              "p": 0.00639,
+              "prior": 0.032708,
+              "q": -0.46707
+            }
+          ],
+          "nodes": 300,
+          "depth": 17,
+          "nps": 653,
+          "elapsed": 0.45957326889038086
+        },
+        {
+          "engine_move_idx": 4,
+          "expected": "a4a5",
+          "played": "a4a5",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.65109,
+          "effective_prob": 0.65109,
+          "prior": 0.126264,
+          "effective_prior": 0.126264,
+          "visits": 209,
+          "root_total": 321,
+          "q": 0.49948,
+          "prob_deficit": 0.34891000000000005,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "a4a5",
+              "n": 209,
+              "p": 0.65109,
+              "prior": 0.126264,
+              "q": 0.49948
+            },
+            {
+              "uci": "a4b5",
+              "n": 109,
+              "p": 0.339564,
+              "prior": 0.830999,
+              "q": -0.06632
+            },
+            {
+              "uci": "d2c3",
+              "n": 1,
+              "p": 0.003115,
+              "prior": 0.006416,
+              "q": -0.97227
+            }
+          ],
+          "nodes": 300,
+          "depth": 12,
+          "nps": 635,
+          "elapsed": 0.4727911949157715
+        }
+      ]
+    },
+    {
+      "PuzzleId": "kMPbk",
+      "Rating": 2690.0,
+      "Themes": "crushing defensiveMove endgame long pawnEndgame zugzwang",
+      "ExpectedMoves": "d7e7 f4g5 e7e8 g5h5 d5d4 h5g5",
+      "PlayedMoves": "d7e7 f5f6",
+      "Failed": true,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.002915443148696794,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "f4g5",
+          "played": "f5f6",
+          "correct": false,
+          "alt_mate": false,
+          "rank": 2,
+          "effective_rank": 2,
+          "in_top_k": true,
+          "prob": 0.142857,
+          "effective_prob": 0.142857,
+          "prior": 0.824129,
+          "effective_prior": 0.824129,
+          "visits": 1,
+          "root_total": 7,
+          "q": -0.14612,
+          "prob_deficit": 0.857143,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "f5f6",
+              "n": 1,
+              "p": 0.142857,
+              "prior": 0.016538,
+              "q": -0.02285
+            },
+            {
+              "uci": "f4g5",
+              "n": 1,
+              "p": 0.142857,
+              "prior": 0.824129,
+              "q": -0.14612
+            },
+            {
+              "uci": "f4e3",
+              "n": 1,
+              "p": 0.142857,
+              "prior": 0.046556,
+              "q": -0.62047
+            }
+          ],
+          "nodes": 8,
+          "depth": 1,
+          "nps": 524,
+          "elapsed": 0.016007423400878906
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "g5h5",
+          "played": "g5h5",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.142857,
+          "effective_prob": 0.142857,
+          "prior": 0.767183,
+          "effective_prior": 0.767183,
+          "visits": 1,
+          "root_total": 7,
+          "q": 0.36234,
+          "prob_deficit": 0.857143,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "g5h5",
+              "n": 1,
+              "p": 0.142857,
+              "prior": 0.767183,
+              "q": 0.36234
+            },
+            {
+              "uci": "g5f6",
+              "n": 1,
+              "p": 0.142857,
+              "prior": 0.138708,
+              "q": 0.11892
+            },
+            {
+              "uci": "g5h6",
+              "n": 1,
+              "p": 0.142857,
+              "prior": 0.028073,
+              "q": 0.0218
+            }
+          ],
+          "nodes": 8,
+          "depth": 1,
+          "nps": 514,
+          "elapsed": 0.016231298446655273
+        },
+        {
+          "engine_move_idx": 3,
+          "expected": "h5g5",
+          "played": "c3d4",
+          "correct": false,
+          "alt_mate": false,
+          "rank": 4,
+          "effective_rank": 4,
+          "in_top_k": false,
+          "prob": 0.142857,
+          "effective_prob": 0.142857,
+          "prior": 0.003654,
+          "effective_prior": 0.003654,
+          "visits": 1,
+          "root_total": 7,
+          "q": 0.56003,
+          "prob_deficit": 0.857143,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "c3d4",
+              "n": 1,
+              "p": 0.142857,
+              "prior": 0.96865,
+              "q": 0.92976
+            },
+            {
+              "uci": "h5h6",
+              "n": 1,
+              "p": 0.142857,
+              "prior": 0.001233,
+              "q": 0.73759
+            },
+            {
+              "uci": "e5e6",
+              "n": 1,
+              "p": 0.142857,
+              "prior": 0.001542,
+              "q": 0.71926
+            }
+          ],
+          "nodes": 8,
+          "depth": 1,
+          "nps": 488,
+          "elapsed": 0.016983985900878906
+        }
+      ]
+    },
+    {
+      "PuzzleId": "PA4XB",
+      "Rating": 2420.0,
+      "Themes": "crushing exposedKing fork middlegame veryLong",
+      "ExpectedMoves": "g1f2 d8h4 f2g1 h4g3 e2g2 g3e3 g2f2 e3e4",
+      "PlayedMoves": "g1f2 d8h4 f2g1 c7b6",
+      "Failed": true,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.010784771650046585,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "d8h4",
+          "played": "d8h4",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.765886,
+          "effective_prob": 0.765886,
+          "prior": 0.655421,
+          "effective_prior": 0.655421,
+          "visits": 229,
+          "root_total": 299,
+          "q": 0.03517,
+          "prob_deficit": 0.23411400000000004,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "d8h4",
+              "n": 229,
+              "p": 0.765886,
+              "prior": 0.655421,
+              "q": 0.03517
+            },
+            {
+              "uci": "d8f6",
+              "n": 45,
+              "p": 0.150502,
+              "prior": 0.262245,
+              "q": -0.08822
+            },
+            {
+              "uci": "d8d1",
+              "n": 6,
+              "p": 0.020067,
+              "prior": 0.000667,
+              "q": 0.65512
+            }
+          ],
+          "nodes": 300,
+          "depth": 10,
+          "nps": 691,
+          "elapsed": 0.434434175491333
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "h4g3",
+          "played": "c7b6",
+          "correct": false,
+          "alt_mate": false,
+          "rank": 9,
+          "effective_rank": 9,
+          "in_top_k": false,
+          "prob": 0.014815,
+          "effective_prob": 0.014815,
+          "prior": 0.054408,
+          "effective_prior": 0.054408,
+          "visits": 6,
+          "root_total": 405,
+          "q": -0.09564,
+          "prob_deficit": 0.985185,
+          "prob_gap_to_top1": 0.5135799999999999,
+          "top_moves": [
+            {
+              "uci": "c7b6",
+              "n": 214,
+              "p": 0.528395,
+              "prior": 0.055702,
+              "q": -0.02903
+            },
+            {
+              "uci": "a8d8",
+              "n": 64,
+              "p": 0.158025,
+              "prior": 0.106568,
+              "q": -0.07888
+            },
+            {
+              "uci": "a8f8",
+              "n": 28,
+              "p": 0.069136,
+              "prior": 0.453467,
+              "q": -0.53169
+            }
+          ],
+          "nodes": 300,
+          "depth": 12,
+          "nps": 696,
+          "elapsed": 0.43169426918029785
+        },
+        {
+          "engine_move_idx": 3,
+          "expected": "g3e3",
+          "played": "g3e3",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.973597,
+          "effective_prob": 0.973597,
+          "prior": 0.466971,
+          "effective_prior": 0.466971,
+          "visits": 295,
+          "root_total": 303,
+          "q": 0.48664,
+          "prob_deficit": 0.026402999999999954,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "g3e3",
+              "n": 295,
+              "p": 0.973597,
+              "prior": 0.466971,
+              "q": 0.48664
+            },
+            {
+              "uci": "g3e5",
+              "n": 4,
+              "p": 0.013201,
+              "prior": 0.163879,
+              "q": -0.55309
+            },
+            {
+              "uci": "g3h3",
+              "n": 2,
+              "p": 0.006601,
+              "prior": 0.12721,
+              "q": -0.67448
+            }
+          ],
+          "nodes": 300,
+          "depth": 15,
+          "nps": 867,
+          "elapsed": 0.346721887588501
+        },
+        {
+          "engine_move_idx": 4,
+          "expected": "e3e4",
+          "played": "e3e4",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.976261,
+          "effective_prob": 0.976261,
+          "prior": 0.508373,
+          "effective_prior": 0.508373,
+          "visits": 329,
+          "root_total": 337,
+          "q": 0.58903,
+          "prob_deficit": 0.023738999999999955,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "e3e4",
+              "n": 329,
+              "p": 0.976261,
+              "prior": 0.508373,
+              "q": 0.58903
+            },
+            {
+              "uci": "a8e8",
+              "n": 3,
+              "p": 0.008902,
+              "prior": 0.11628,
+              "q": -0.2967
+            },
+            {
+              "uci": "a8f8",
+              "n": 3,
+              "p": 0.008902,
+              "prior": 0.127615,
+              "q": -0.31301
+            }
+          ],
+          "nodes": 300,
+          "depth": 12,
+          "nps": 750,
+          "elapsed": 0.40052080154418945
+        }
+      ]
+    },
+    {
+      "PuzzleId": "YH1LJ",
+      "Rating": 2260.0,
+      "Themes": "advancedPawn crushing endgame promotion quietMove veryLong",
+      "ExpectedMoves": "d5e4 f3e5 e4e3 b7b8q e3f2 g1h1 g8b8 a7b8",
+      "PlayedMoves": "d5e4 f3e1",
+      "Failed": true,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.005291226439597075,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "f3e5",
+          "played": "f3e1",
+          "correct": false,
+          "alt_mate": false,
+          "rank": 4,
+          "effective_rank": 4,
+          "in_top_k": false,
+          "prob": 0.013378,
+          "effective_prob": 0.013378,
+          "prior": 0.04447,
+          "effective_prior": 0.04447,
+          "visits": 4,
+          "root_total": 299,
+          "q": 0.19705,
+          "prob_deficit": 0.986622,
+          "prob_gap_to_top1": 0.906354,
+          "top_moves": [
+            {
+              "uci": "f3e1",
+              "n": 275,
+              "p": 0.919732,
+              "prior": 0.507662,
+              "q": 0.41471
+            },
+            {
+              "uci": "a7a6",
+              "n": 6,
+              "p": 0.020067,
+              "prior": 0.02232,
+              "q": -0.1139
+            },
+            {
+              "uci": "a7a3",
+              "n": 6,
+              "p": 0.020067,
+              "prior": 0.191871,
+              "q": -0.30981
+            }
+          ],
+          "nodes": 300,
+          "depth": 11,
+          "nps": 751,
+          "elapsed": 0.40003180503845215
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "b7b8q",
+          "played": "e5f7",
+          "correct": false,
+          "alt_mate": false,
+          "rank": 2,
+          "effective_rank": 2,
+          "in_top_k": true,
+          "prob": 0.441472,
+          "effective_prob": 0.441472,
+          "prior": 0.013067,
+          "effective_prior": 0.013067,
+          "visits": 132,
+          "root_total": 299,
+          "q": 0.46763,
+          "prob_deficit": 0.558528,
+          "prob_gap_to_top1": 0.023411000000000015,
+          "top_moves": [
+            {
+              "uci": "e5f7",
+              "n": 139,
+              "p": 0.464883,
+              "prior": 0.909739,
+              "q": 0.31032
+            },
+            {
+              "uci": "b7b8q",
+              "n": 132,
+              "p": 0.441472,
+              "prior": 0.013067,
+              "q": 0.46763
+            },
+            {
+              "uci": "g2g3",
+              "n": 14,
+              "p": 0.046823,
+              "prior": 0.034279,
+              "q": 0.196
+            }
+          ],
+          "nodes": 300,
+          "depth": 10,
+          "nps": 787,
+          "elapsed": 0.38190293312072754
+        },
+        {
+          "engine_move_idx": 3,
+          "expected": "g1h1",
+          "played": "g1h1",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.901099,
+          "effective_prob": 0.901099,
+          "prior": 0.227514,
+          "effective_prior": 0.227514,
+          "visits": 328,
+          "root_total": 364,
+          "q": 0.28615,
+          "prob_deficit": 0.09890100000000002,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "g1h1",
+              "n": 328,
+              "p": 0.901099,
+              "prior": 0.227514,
+              "q": 0.28615
+            },
+            {
+              "uci": "f1f2",
+              "n": 36,
+              "p": 0.098901,
+              "prior": 0.772486,
+              "q": -0.49286
+            }
+          ],
+          "nodes": 300,
+          "depth": 10,
+          "nps": 1027,
+          "elapsed": 0.2925846576690674
+        },
+        {
+          "engine_move_idx": 4,
+          "expected": "a7b8",
+          "played": "a7b8",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.994236,
+          "effective_prob": 0.994236,
+          "prior": 0.982382,
+          "effective_prior": 0.982382,
+          "visits": 345,
+          "root_total": 347,
+          "q": 0.58358,
+          "prob_deficit": 0.005763999999999991,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "a7b8",
+              "n": 345,
+              "p": 0.994236,
+              "prior": 0.982382,
+              "q": 0.58358
+            },
+            {
+              "uci": "e5f7",
+              "n": 2,
+              "p": 0.005764,
+              "prior": 0.012882,
+              "q": 0.03372
+            },
+            {
+              "uci": "e5d7",
+              "n": 0,
+              "p": 0.0,
+              "prior": 0.000925,
+              "q": null
+            }
+          ],
+          "nodes": 300,
+          "depth": 13,
+          "nps": 759,
+          "elapsed": 0.3956928253173828
+        }
+      ]
+    },
+    {
+      "PuzzleId": "ueFVJ",
+      "Rating": 2350.0,
+      "Themes": "crushing middlegame pin short",
+      "ExpectedMoves": "g8h8 h5g6 e7g5 g6g5",
+      "PlayedMoves": "g8h8 d2d8",
+      "Failed": true,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.0,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "h5g6",
+          "played": "d2d8",
+          "correct": false,
+          "alt_mate": false,
+          "rank": 2,
+          "effective_rank": 2,
+          "in_top_k": true,
+          "prob": 0.421405,
+          "effective_prob": 0.421405,
+          "prior": 0.048605,
+          "effective_prior": 0.048605,
+          "visits": 126,
+          "root_total": 299,
+          "q": -0.31329,
+          "prob_deficit": 0.578595,
+          "prob_gap_to_top1": 0.06688900000000003,
+          "top_moves": [
+            {
+              "uci": "d2d8",
+              "n": 146,
+              "p": 0.488294,
+              "prior": 0.625167,
+              "q": -0.63443
+            },
+            {
+              "uci": "h5g6",
+              "n": 126,
+              "p": 0.421405,
+              "prior": 0.048605,
+              "q": -0.31329
+            },
+            {
+              "uci": "d2d7",
+              "n": 10,
+              "p": 0.033445,
+              "prior": 0.018461,
+              "q": -0.74524
+            }
+          ],
+          "nodes": 300,
+          "depth": 12,
+          "nps": 673,
+          "elapsed": 0.4464247226715088
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "g6g5",
+          "played": "d2d7",
+          "correct": false,
+          "alt_mate": false,
+          "rank": 20,
+          "effective_rank": 20,
+          "in_top_k": false,
+          "prob": 0.0,
+          "effective_prob": 0.0,
+          "prior": 0.000927,
+          "effective_prior": 0.000927,
+          "visits": 0,
+          "root_total": 335,
+          "q": null,
+          "prob_deficit": 1.0,
+          "prob_gap_to_top1": 0.495522,
+          "top_moves": [
+            {
+              "uci": "d2d7",
+              "n": 166,
+              "p": 0.495522,
+              "prior": 0.092543,
+              "q": -0.51536
+            },
+            {
+              "uci": "d2d8",
+              "n": 142,
+              "p": 0.423881,
+              "prior": 0.497428,
+              "q": -0.48522
+            },
+            {
+              "uci": "d2e2",
+              "n": 10,
+              "p": 0.029851,
+              "prior": 0.16039,
+              "q": -0.868
+            }
+          ],
+          "nodes": 300,
+          "depth": 13,
+          "nps": 621,
+          "elapsed": 0.4837524890899658
+        }
+      ]
+    },
+    {
+      "PuzzleId": "AgbDT",
+      "Rating": 2410.0,
+      "Themes": "advantage endgame long",
+      "ExpectedMoves": "c6c7 f4f3 e2d3 e5e4 d3d4 h4f2",
+      "PlayedMoves": "c6c7 f4f3 e2d3 e5e4 d3d4 h4f2",
+      "Failed": false,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.11831523831600001,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "f4f3",
+          "played": "f4f3",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.531773,
+          "effective_prob": 0.531773,
+          "prior": 0.024938,
+          "effective_prior": 0.024938,
+          "visits": 159,
+          "root_total": 299,
+          "q": 0.43982,
+          "prob_deficit": 0.46822699999999995,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "f4f3",
+              "n": 159,
+              "p": 0.531773,
+              "prior": 0.024938,
+              "q": 0.43982
+            },
+            {
+              "uci": "g4g1",
+              "n": 56,
+              "p": 0.187291,
+              "prior": 0.50084,
+              "q": 0.20938
+            },
+            {
+              "uci": "h4h5",
+              "n": 10,
+              "p": 0.033445,
+              "prior": 0.129321,
+              "q": 0.16043
+            }
+          ],
+          "nodes": 300,
+          "depth": 12,
+          "nps": 631,
+          "elapsed": 0.47583675384521484
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "e5e4",
+          "played": "e5e4",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.25,
+          "effective_prob": 0.25,
+          "prior": 0.178558,
+          "effective_prior": 0.178558,
+          "visits": 79,
+          "root_total": 316,
+          "q": 0.34582,
+          "prob_deficit": 0.75,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "e5e4",
+              "n": 79,
+              "p": 0.25,
+              "prior": 0.178558,
+              "q": 0.34582
+            },
+            {
+              "uci": "g4g1",
+              "n": 54,
+              "p": 0.170886,
+              "prior": 0.184437,
+              "q": 0.2949
+            },
+            {
+              "uci": "h8h6",
+              "n": 18,
+              "p": 0.056962,
+              "prior": 0.005169,
+              "q": 0.20299
+            }
+          ],
+          "nodes": 300,
+          "depth": 10,
+          "nps": 650,
+          "elapsed": 0.46180176734924316
+        },
+        {
+          "engine_move_idx": 3,
+          "expected": "h4f2",
+          "played": "h4f2",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.889968,
+          "effective_prob": 0.889968,
+          "prior": 0.498852,
+          "effective_prior": 0.498852,
+          "visits": 275,
+          "root_total": 309,
+          "q": 0.83227,
+          "prob_deficit": 0.11003200000000002,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "h4f2",
+              "n": 275,
+              "p": 0.889968,
+              "prior": 0.498852,
+              "q": 0.83227
+            },
+            {
+              "uci": "g4g1",
+              "n": 30,
+              "p": 0.097087,
+              "prior": 0.357954,
+              "q": 0.54067
+            },
+            {
+              "uci": "e4e3",
+              "n": 1,
+              "p": 0.003236,
+              "prior": 0.014082,
+              "q": 0.58546
+            }
+          ],
+          "nodes": 300,
+          "depth": 14,
+          "nps": 590,
+          "elapsed": 0.5090203285217285
+        }
+      ]
+    },
+    {
+      "PuzzleId": "TkjpO",
+      "Rating": 2030.0,
+      "Themes": "advantage middlegame short trappedPiece",
+      "ExpectedMoves": "e7g6 h1a1 a3a1 c3a1",
+      "PlayedMoves": "e7g6 h1a1 a3a1 c3a1",
+      "Failed": false,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.9068198026650001,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "h1a1",
+          "played": "h1a1",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.909699,
+          "effective_prob": 0.909699,
+          "prior": 0.049953,
+          "effective_prior": 0.049953,
+          "visits": 272,
+          "root_total": 299,
+          "q": 0.60718,
+          "prob_deficit": 0.09030099999999996,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "h1a1",
+              "n": 272,
+              "p": 0.909699,
+              "prior": 0.049953,
+              "q": 0.60718
+            },
+            {
+              "uci": "h1e1",
+              "n": 8,
+              "p": 0.026756,
+              "prior": 0.220723,
+              "q": -0.08413
+            },
+            {
+              "uci": "h2h4",
+              "n": 5,
+              "p": 0.016722,
+              "prior": 0.237431,
+              "q": -0.51129
+            }
+          ],
+          "nodes": 300,
+          "depth": 7,
+          "nps": 622,
+          "elapsed": 0.48316025733947754
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "c3a1",
+          "played": "c3a1",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.996835,
+          "effective_prob": 0.996835,
+          "prior": 0.99785,
+          "effective_prior": 0.99785,
+          "visits": 315,
+          "root_total": 316,
+          "q": 0.88442,
+          "prob_deficit": 0.0031649999999999734,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "c3a1",
+              "n": 315,
+              "p": 0.996835,
+              "prior": 0.99785,
+              "q": 0.88442
+            },
+            {
+              "uci": "b7f7",
+              "n": 1,
+              "p": 0.003165,
+              "prior": 0.000225,
+              "q": -0.96786
+            },
+            {
+              "uci": "b7b2",
+              "n": 0,
+              "p": 0.0,
+              "prior": 0.000113,
+              "q": null
+            }
+          ],
+          "nodes": 300,
+          "depth": 13,
+          "nps": 634,
+          "elapsed": 0.47395801544189453
+        }
+      ]
+    },
+    {
+      "PuzzleId": "zN5KP",
+      "Rating": 2070.0,
+      "Themes": "advantage defensiveMove endgame short",
+      "ExpectedMoves": "f2a2 b1a2 e4d2 a2a1",
+      "PlayedMoves": "f2a2 b1a2 e4d2 a2b2",
+      "Failed": true,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.11111088888899999,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "b1a2",
+          "played": "b1a2",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.333333,
+          "effective_prob": 0.333333,
+          "prior": 0.941614,
+          "effective_prior": 0.941614,
+          "visits": 1,
+          "root_total": 3,
+          "q": -0.39505,
+          "prob_deficit": 0.666667,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "b1a2",
+              "n": 1,
+              "p": 0.333333,
+              "prior": 0.941614,
+              "q": -0.39505
+            },
+            {
+              "uci": "h5h4",
+              "n": 1,
+              "p": 0.333333,
+              "prior": 0.032431,
+              "q": -0.9629
+            },
+            {
+              "uci": "b1c1",
+              "n": 1,
+              "p": 0.333333,
+              "prior": 0.025956,
+              "q": -0.98103
+            }
+          ],
+          "nodes": 4,
+          "depth": 1,
+          "nps": 313,
+          "elapsed": 0.013306379318237305
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "a2a1",
+          "played": "a2b2",
+          "correct": false,
+          "alt_mate": false,
+          "rank": 2,
+          "effective_rank": 2,
+          "in_top_k": true,
+          "prob": 0.333333,
+          "effective_prob": 0.333333,
+          "prior": 0.14494,
+          "effective_prior": 0.14494,
+          "visits": 1,
+          "root_total": 3,
+          "q": -0.50143,
+          "prob_deficit": 0.666667,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "a2b2",
+              "n": 1,
+              "p": 0.333333,
+              "prior": 0.804981,
+              "q": -0.42837
+            },
+            {
+              "uci": "a2a1",
+              "n": 1,
+              "p": 0.333333,
+              "prior": 0.14494,
+              "q": -0.50143
+            },
+            {
+              "uci": "h5h4",
+              "n": 1,
+              "p": 0.333333,
+              "prior": 0.050079,
+              "q": -0.67809
+            }
+          ],
+          "nodes": 4,
+          "depth": 1,
+          "nps": 302,
+          "elapsed": 0.013811588287353516
+        }
+      ]
+    },
+    {
+      "PuzzleId": "4ERZk",
+      "Rating": 2020.0,
+      "Themes": "crushing endgame long master pawnEndgame zugzwang",
+      "ExpectedMoves": "g4g3 c4d5 g3f3 d5d4 f3f2 d4e4",
+      "PlayedMoves": "g4g3 c4d4",
+      "Failed": true,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.003401360544207484,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "c4d5",
+          "played": "c4d4",
+          "correct": false,
+          "alt_mate": false,
+          "rank": 2,
+          "effective_rank": 2,
+          "in_top_k": true,
+          "prob": 0.142857,
+          "effective_prob": 0.142857,
+          "prior": 0.148725,
+          "effective_prior": 0.148725,
+          "visits": 1,
+          "root_total": 7,
+          "q": 0.01231,
+          "prob_deficit": 0.857143,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "c4d4",
+              "n": 1,
+              "p": 0.142857,
+              "prior": 0.84211,
+              "q": 0.0638
+            },
+            {
+              "uci": "c4d5",
+              "n": 1,
+              "p": 0.142857,
+              "prior": 0.148725,
+              "q": 0.01231
+            },
+            {
+              "uci": "c4c3",
+              "n": 1,
+              "p": 0.142857,
+              "prior": 0.004821,
+              "q": -0.08681
+            }
+          ],
+          "nodes": 8,
+          "depth": 1,
+          "nps": 492,
+          "elapsed": 0.016890525817871094
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "d5d4",
+          "played": "d5d4",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.142857,
+          "effective_prob": 0.142857,
+          "prior": 0.931562,
+          "effective_prior": 0.931562,
+          "visits": 1,
+          "root_total": 7,
+          "q": 0.01853,
+          "prob_deficit": 0.857143,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "d5d4",
+              "n": 1,
+              "p": 0.142857,
+              "prior": 0.931562,
+              "q": 0.01853
+            },
+            {
+              "uci": "d5c4",
+              "n": 1,
+              "p": 0.142857,
+              "prior": 0.011463,
+              "q": -0.92326
+            },
+            {
+              "uci": "d5e5",
+              "n": 1,
+              "p": 0.142857,
+              "prior": 0.030645,
+              "q": -0.93343
+            }
+          ],
+          "nodes": 8,
+          "depth": 1,
+          "nps": 487,
+          "elapsed": 0.017077922821044922
+        },
+        {
+          "engine_move_idx": 3,
+          "expected": "d4e4",
+          "played": "d4e4",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.166667,
+          "effective_prob": 0.166667,
+          "prior": 0.999129,
+          "effective_prior": 0.999129,
+          "visits": 1,
+          "root_total": 6,
+          "q": 0.97624,
+          "prob_deficit": 0.833333,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "d4e4",
+              "n": 1,
+              "p": 0.166667,
+              "prior": 0.999129,
+              "q": 0.97624
+            },
+            {
+              "uci": "d4d5",
+              "n": 1,
+              "p": 0.166667,
+              "prior": 0.000284,
+              "q": -0.26523
+            },
+            {
+              "uci": "d4e5",
+              "n": 1,
+              "p": 0.166667,
+              "prior": 6.7e-05,
+              "q": -0.54767
+            }
+          ],
+          "nodes": 7,
+          "depth": 1,
+          "nps": 467,
+          "elapsed": 0.015604496002197266
+        }
+      ]
+    },
+    {
+      "PuzzleId": "GxgGx",
+      "Rating": 2260.0,
+      "Themes": "crushing deflection endgame long rookEndgame",
+      "ExpectedMoves": "e2d2 d6d2 e3d2 h5h4 g3h4 f5f4",
+      "PlayedMoves": "e2d2 d6d3",
+      "Failed": true,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.08734644924799999,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "d6d2",
+          "played": "d6d3",
+          "correct": false,
+          "alt_mate": false,
+          "rank": 2,
+          "effective_rank": 2,
+          "in_top_k": true,
+          "prob": 0.110368,
+          "effective_prob": 0.110368,
+          "prior": 0.605954,
+          "effective_prior": 0.605954,
+          "visits": 33,
+          "root_total": 299,
+          "q": -0.29408,
+          "prob_deficit": 0.889632,
+          "prob_gap_to_top1": 0.759197,
+          "top_moves": [
+            {
+              "uci": "d6d3",
+              "n": 260,
+              "p": 0.869565,
+              "prior": 0.292587,
+              "q": 0.14457
+            },
+            {
+              "uci": "d6d2",
+              "n": 33,
+              "p": 0.110368,
+              "prior": 0.605954,
+              "q": -0.29408
+            },
+            {
+              "uci": "d6g6",
+              "n": 1,
+              "p": 0.003344,
+              "prior": 0.01561,
+              "q": -0.61397
+            }
+          ],
+          "nodes": 300,
+          "depth": 11,
+          "nps": 568,
+          "elapsed": 0.5281686782836914
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "h5h4",
+          "played": "h5h4",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.791411,
+          "effective_prob": 0.791411,
+          "prior": 0.11355,
+          "effective_prior": 0.11355,
+          "visits": 258,
+          "root_total": 326,
+          "q": -0.27725,
+          "prob_deficit": 0.20858900000000002,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "h5h4",
+              "n": 258,
+              "p": 0.791411,
+              "prior": 0.11355,
+              "q": -0.27725
+            },
+            {
+              "uci": "g7g5",
+              "n": 20,
+              "p": 0.06135,
+              "prior": 0.262665,
+              "q": -0.65536
+            },
+            {
+              "uci": "a7a6",
+              "n": 15,
+              "p": 0.046012,
+              "prior": 0.142716,
+              "q": -0.57319
+            }
+          ],
+          "nodes": 300,
+          "depth": 14,
+          "nps": 531,
+          "elapsed": 0.5647313594818115
+        },
+        {
+          "engine_move_idx": 3,
+          "expected": "f5f4",
+          "played": "f5f4",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 1.0,
+          "effective_prob": 1.0,
+          "prior": 0.962596,
+          "effective_prior": 0.962596,
+          "visits": 543,
+          "root_total": 543,
+          "q": -0.07955,
+          "prob_deficit": 0.0,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "f5f4",
+              "n": 543,
+              "p": 1.0,
+              "prior": 0.962596,
+              "q": -0.07955
+            },
+            {
+              "uci": "a7a5",
+              "n": 0,
+              "p": 0.0,
+              "prior": 0.011161,
+              "q": null
+            },
+            {
+              "uci": "a7a6",
+              "n": 0,
+              "p": 0.0,
+              "prior": 0.007058,
+              "q": null
+            }
+          ],
+          "nodes": 300,
+          "depth": 14,
+          "nps": 602,
+          "elapsed": 0.4985337257385254
+        }
+      ]
+    },
+    {
+      "PuzzleId": "UzBKb",
+      "Rating": 2140.0,
+      "Themes": "crushing middlegame short",
+      "ExpectedMoves": "d6a3 f6h4 e2g4 e5g4",
+      "PlayedMoves": "d6a3 g4f2",
+      "Failed": true,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.01565940051,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "f6h4",
+          "played": "g4f2",
+          "correct": false,
+          "alt_mate": false,
+          "rank": 4,
+          "effective_rank": 4,
+          "in_top_k": false,
+          "prob": 0.016722,
+          "effective_prob": 0.016722,
+          "prior": 0.026432,
+          "effective_prior": 0.026432,
+          "visits": 5,
+          "root_total": 299,
+          "q": -0.50316,
+          "prob_deficit": 0.983278,
+          "prob_gap_to_top1": 0.7859539999999999,
+          "top_moves": [
+            {
+              "uci": "g4f2",
+              "n": 240,
+              "p": 0.802676,
+              "prior": 0.504355,
+              "q": -0.42593
+            },
+            {
+              "uci": "f8f7",
+              "n": 30,
+              "p": 0.100334,
+              "prior": 0.122998,
+              "q": -0.52342
+            },
+            {
+              "uci": "f6f2",
+              "n": 19,
+              "p": 0.063545,
+              "prior": 0.211605,
+              "q": -0.67041
+            }
+          ],
+          "nodes": 300,
+          "depth": 12,
+          "nps": 725,
+          "elapsed": 0.4149940013885498
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "e5g4",
+          "played": "e5g4",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.936455,
+          "effective_prob": 0.936455,
+          "prior": 0.677101,
+          "effective_prior": 0.677101,
+          "visits": 280,
+          "root_total": 299,
+          "q": 0.07654,
+          "prob_deficit": 0.06354499999999996,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "e5g4",
+              "n": 280,
+              "p": 0.936455,
+              "prior": 0.677101,
+              "q": 0.07654
+            },
+            {
+              "uci": "h4g4",
+              "n": 13,
+              "p": 0.043478,
+              "prior": 0.300408,
+              "q": -0.42756
+            },
+            {
+              "uci": "f8f7",
+              "n": 1,
+              "p": 0.003344,
+              "prior": 0.000878,
+              "q": -0.73441
+            }
+          ],
+          "nodes": 300,
+          "depth": 9,
+          "nps": 603,
+          "elapsed": 0.49857306480407715
+        }
+      ]
+    },
+    {
+      "PuzzleId": "mioKS",
+      "Rating": 2030.0,
+      "Themes": "crushing middlegame short",
+      "ExpectedMoves": "e5d5 a1d1 f5c2 d1d5",
+      "PlayedMoves": "e5d5 a1d1 f5c2 d1d5",
+      "Failed": false,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.818330457396,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "a1d1",
+          "played": "a1d1",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.822742,
+          "effective_prob": 0.822742,
+          "prior": 0.241757,
+          "effective_prior": 0.241757,
+          "visits": 246,
+          "root_total": 299,
+          "q": 0.69528,
+          "prob_deficit": 0.17725800000000003,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "a1d1",
+              "n": 246,
+              "p": 0.822742,
+              "prior": 0.241757,
+              "q": 0.69528
+            },
+            {
+              "uci": "c2f5",
+              "n": 18,
+              "p": 0.060201,
+              "prior": 0.383426,
+              "q": 0.00687
+            },
+            {
+              "uci": "c2d1",
+              "n": 14,
+              "p": 0.046823,
+              "prior": 0.019314,
+              "q": 0.14627
+            }
+          ],
+          "nodes": 300,
+          "depth": 11,
+          "nps": 664,
+          "elapsed": 0.4523591995239258
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "d1d5",
+          "played": "d1d5",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.994638,
+          "effective_prob": 0.994638,
+          "prior": 0.983071,
+          "effective_prior": 0.983071,
+          "visits": 371,
+          "root_total": 373,
+          "q": 0.64818,
+          "prob_deficit": 0.005361999999999978,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "d1d5",
+              "n": 371,
+              "p": 0.994638,
+              "prior": 0.983071,
+              "q": 0.64818
+            },
+            {
+              "uci": "d1c1",
+              "n": 1,
+              "p": 0.002681,
+              "prior": 0.011609,
+              "q": -0.50097
+            },
+            {
+              "uci": "d1e1",
+              "n": 1,
+              "p": 0.002681,
+              "prior": 0.001434,
+              "q": -0.59249
+            }
+          ],
+          "nodes": 300,
+          "depth": 14,
+          "nps": 676,
+          "elapsed": 0.44446682929992676
+        }
+      ]
+    },
+    {
+      "PuzzleId": "oLGAR",
+      "Rating": 2540.0,
+      "Themes": "crushing endgame exposedKing rookEndgame skewer veryLong",
+      "ExpectedMoves": "e8e3 h7h8 g8f7 h1h7 f7e6 h8e8 e6f6 e8f8 f6g5 f8f2",
+      "PlayedMoves": "e8e3 h7a7",
+      "Failed": true,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.0012148045466693809,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "h7h8",
+          "played": "h7a7",
+          "correct": false,
+          "alt_mate": false,
+          "rank": 7,
+          "effective_rank": 7,
+          "in_top_k": false,
+          "prob": 0.013378,
+          "effective_prob": 0.013378,
+          "prior": 0.050912,
+          "effective_prior": 0.050912,
+          "visits": 4,
+          "root_total": 299,
+          "q": -0.5811,
+          "prob_deficit": 0.986622,
+          "prob_gap_to_top1": 0.73913,
+          "top_moves": [
+            {
+              "uci": "h7a7",
+              "n": 225,
+              "p": 0.752508,
+              "prior": 0.56993,
+              "q": -0.2879
+            },
+            {
+              "uci": "h7d7",
+              "n": 33,
+              "p": 0.110368,
+              "prior": 0.175702,
+              "q": -0.36401
+            },
+            {
+              "uci": "h7b7",
+              "n": 14,
+              "p": 0.046823,
+              "prior": 0.07908,
+              "q": -0.39046
+            }
+          ],
+          "nodes": 300,
+          "depth": 10,
+          "nps": 629,
+          "elapsed": 0.47737812995910645
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "h1h7",
+          "played": "h1h7",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.877483,
+          "effective_prob": 0.877483,
+          "prior": 0.343602,
+          "effective_prior": 0.343602,
+          "visits": 265,
+          "root_total": 302,
+          "q": -0.31273,
+          "prob_deficit": 0.12251699999999999,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "h1h7",
+              "n": 265,
+              "p": 0.877483,
+              "prior": 0.343602,
+              "q": -0.31273
+            },
+            {
+              "uci": "h8h7",
+              "n": 22,
+              "p": 0.072848,
+              "prior": 0.271656,
+              "q": -0.58838
+            },
+            {
+              "uci": "h8d8",
+              "n": 10,
+              "p": 0.033113,
+              "prior": 0.147497,
+              "q": -0.63793
+            }
+          ],
+          "nodes": 300,
+          "depth": 13,
+          "nps": 625,
+          "elapsed": 0.4808323383331299
+        },
+        {
+          "engine_move_idx": 3,
+          "expected": "h8e8",
+          "played": "h7a7",
+          "correct": false,
+          "alt_mate": false,
+          "rank": 2,
+          "effective_rank": 2,
+          "in_top_k": true,
+          "prob": 0.21165,
+          "effective_prob": 0.21165,
+          "prior": 0.522577,
+          "effective_prior": 0.522577,
+          "visits": 109,
+          "root_total": 515,
+          "q": -0.66378,
+          "prob_deficit": 0.78835,
+          "prob_gap_to_top1": 0.508738,
+          "top_moves": [
+            {
+              "uci": "h7a7",
+              "n": 371,
+              "p": 0.720388,
+              "prior": 0.129195,
+              "q": -0.50865
+            },
+            {
+              "uci": "h8e8",
+              "n": 109,
+              "p": 0.21165,
+              "prior": 0.522577,
+              "q": -0.66378
+            },
+            {
+              "uci": "h8g8",
+              "n": 11,
+              "p": 0.021359,
+              "prior": 0.061658,
+              "q": -0.68457
+            }
+          ],
+          "nodes": 300,
+          "depth": 13,
+          "nps": 585,
+          "elapsed": 0.5138869285583496
+        },
+        {
+          "engine_move_idx": 4,
+          "expected": "e8f8",
+          "played": "e8f8",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.488943,
+          "effective_prob": 0.488943,
+          "prior": 0.025533,
+          "effective_prior": 0.025533,
+          "visits": 199,
+          "root_total": 407,
+          "q": 0.81113,
+          "prob_deficit": 0.511057,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "e8f8",
+              "n": 199,
+              "p": 0.488943,
+              "prior": 0.025533,
+              "q": 0.81113
+            },
+            {
+              "uci": "e8e3",
+              "n": 153,
+              "p": 0.375921,
+              "prior": 0.94906,
+              "q": -0.74699
+            },
+            {
+              "uci": "e8d8",
+              "n": 27,
+              "p": 0.066339,
+              "prior": 0.011067,
+              "q": -0.66411
+            }
+          ],
+          "nodes": 300,
+          "depth": 11,
+          "nps": 668,
+          "elapsed": 0.4494040012359619
+        },
+        {
+          "engine_move_idx": 5,
+          "expected": "f8f2",
+          "played": "f8f2",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 1.0,
+          "effective_prob": 1.0,
+          "prior": 0.940801,
+          "effective_prior": 0.940801,
+          "visits": 410,
+          "root_total": 410,
+          "q": 0.8796,
+          "prob_deficit": 0.0,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "f8f2",
+              "n": 410,
+              "p": 1.0,
+              "prior": 0.940801,
+              "q": 0.8796
+            },
+            {
+              "uci": "h7a7",
+              "n": 0,
+              "p": 0.0,
+              "prior": 0.019921,
+              "q": null
+            },
+            {
+              "uci": "h7d7",
+              "n": 0,
+              "p": 0.0,
+              "prior": 0.012534,
+              "q": null
+            }
+          ],
+          "nodes": 300,
+          "depth": 12,
+          "nps": 710,
+          "elapsed": 0.4227480888366699
+        }
+      ]
+    },
+    {
+      "PuzzleId": "2p0Pe",
+      "Rating": 2300.0,
+      "Themes": "clearance crushing long middlegame",
+      "ExpectedMoves": "c5d6 f3e5 f8h8 d1g4 g7f8 e5d7",
+      "PlayedMoves": "c5d6 d1d4",
+      "Failed": true,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.0,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "f3e5",
+          "played": "d1d4",
+          "correct": false,
+          "alt_mate": false,
+          "rank": 37,
+          "effective_rank": 37,
+          "in_top_k": false,
+          "prob": 0.0,
+          "effective_prob": 0.0,
+          "prior": 0.000145,
+          "effective_prior": 0.000145,
+          "visits": 0,
+          "root_total": 299,
+          "q": null,
+          "prob_deficit": 1.0,
+          "prob_gap_to_top1": 0.317726,
+          "top_moves": [
+            {
+              "uci": "d1d4",
+              "n": 95,
+              "p": 0.317726,
+              "prior": 0.072729,
+              "q": -0.03494
+            },
+            {
+              "uci": "d1c1",
+              "n": 38,
+              "p": 0.12709,
+              "prior": 0.065248,
+              "q": -0.06512
+            },
+            {
+              "uci": "f3d4",
+              "n": 30,
+              "p": 0.100334,
+              "prior": 0.074531,
+              "q": -0.09147
+            }
+          ],
+          "nodes": 300,
+          "depth": 8,
+          "nps": 727,
+          "elapsed": 0.41341447830200195
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "d1g4",
+          "played": "e5d7",
+          "correct": false,
+          "alt_mate": false,
+          "rank": 5,
+          "effective_rank": 5,
+          "in_top_k": false,
+          "prob": 0.003344,
+          "effective_prob": 0.003344,
+          "prior": 0.001627,
+          "effective_prior": 0.001627,
+          "visits": 1,
+          "root_total": 299,
+          "q": -0.55299,
+          "prob_deficit": 0.996656,
+          "prob_gap_to_top1": 0.973245,
+          "top_moves": [
+            {
+              "uci": "e5d7",
+              "n": 292,
+              "p": 0.976589,
+              "prior": 0.980037,
+              "q": 0.79795
+            },
+            {
+              "uci": "e5f3",
+              "n": 1,
+              "p": 0.003344,
+              "prior": 0.003808,
+              "q": -0.28573
+            },
+            {
+              "uci": "e5g4",
+              "n": 1,
+              "p": 0.003344,
+              "prior": 0.01117,
+              "q": -0.42471
+            }
+          ],
+          "nodes": 300,
+          "depth": 11,
+          "nps": 717,
+          "elapsed": 0.41875171661376953
+        },
+        {
+          "engine_move_idx": 3,
+          "expected": "e5d7",
+          "played": "e5d7",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.959866,
+          "effective_prob": 0.959866,
+          "prior": 0.995161,
+          "effective_prior": 0.995161,
+          "visits": 287,
+          "root_total": 299,
+          "q": 0.90468,
+          "prob_deficit": 0.040134,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "e5d7",
+              "n": 287,
+              "p": 0.959866,
+              "prior": 0.995161,
+              "q": 0.90468
+            },
+            {
+              "uci": "e5g6",
+              "n": 5,
+              "p": 0.016722,
+              "prior": 0.000635,
+              "q": 0.43438
+            },
+            {
+              "uci": "e5f3",
+              "n": 2,
+              "p": 0.006689,
+              "prior": 0.000615,
+              "q": -0.02218
+            }
+          ],
+          "nodes": 300,
+          "depth": 9,
+          "nps": 721,
+          "elapsed": 0.41660308837890625
+        }
+      ]
+    },
+    {
+      "PuzzleId": "XdE2d",
+      "Rating": 2770.0,
+      "Themes": "crushing defensiveMove endgame intermezzo rookEndgame veryLong",
+      "ExpectedMoves": "h4g5 e4a4 b3a4 h6g5 a4a5 d5e6 b5a6 e6d7",
+      "PlayedMoves": "h4g5 e4a4 b3a4 h6g5 a4a5 d5e4",
+      "Failed": true,
+      "AltMate": false,
+      "ExpectedSolveProb": 3.574540082269036e-05,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "e4a4",
+          "played": "e4a4",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.899666,
+          "effective_prob": 0.899666,
+          "prior": 0.424632,
+          "effective_prior": 0.424632,
+          "visits": 269,
+          "root_total": 299,
+          "q": 0.08177,
+          "prob_deficit": 0.10033400000000003,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "e4a4",
+              "n": 269,
+              "p": 0.899666,
+              "prior": 0.424632,
+              "q": 0.08177
+            },
+            {
+              "uci": "h6g5",
+              "n": 24,
+              "p": 0.080268,
+              "prior": 0.560322,
+              "q": -0.48285
+            },
+            {
+              "uci": "e4e7",
+              "n": 1,
+              "p": 0.003344,
+              "prior": 0.001399,
+              "q": -0.82393
+            }
+          ],
+          "nodes": 300,
+          "depth": 17,
+          "nps": 541,
+          "elapsed": 0.5548665523529053
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "h6g5",
+          "played": "h6g5",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.988991,
+          "effective_prob": 0.988991,
+          "prior": 0.966009,
+          "effective_prior": 0.966009,
+          "visits": 539,
+          "root_total": 545,
+          "q": -0.04492,
+          "prob_deficit": 0.011009000000000047,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "h6g5",
+              "n": 539,
+              "p": 0.988991,
+              "prior": 0.966009,
+              "q": -0.04492
+            },
+            {
+              "uci": "h6h5",
+              "n": 1,
+              "p": 0.001835,
+              "prior": 0.006038,
+              "q": -0.77702
+            },
+            {
+              "uci": "d5e6",
+              "n": 1,
+              "p": 0.001835,
+              "prior": 0.004758,
+              "q": -0.90352
+            }
+          ],
+          "nodes": 300,
+          "depth": 21,
+          "nps": 759,
+          "elapsed": 0.39553022384643555
+        },
+        {
+          "engine_move_idx": 3,
+          "expected": "d5e6",
+          "played": "d5e4",
+          "correct": false,
+          "alt_mate": false,
+          "rank": 4,
+          "effective_rank": 4,
+          "in_top_k": false,
+          "prob": 0.006006,
+          "effective_prob": 0.006006,
+          "prior": 0.02501,
+          "effective_prior": 0.02501,
+          "visits": 2,
+          "root_total": 333,
+          "q": -0.24779,
+          "prob_deficit": 0.993994,
+          "prob_gap_to_top1": 0.6846850000000001,
+          "top_moves": [
+            {
+              "uci": "d5e4",
+              "n": 230,
+              "p": 0.690691,
+              "prior": 0.594216,
+              "q": 0.00446
+            },
+            {
+              "uci": "d5e5",
+              "n": 62,
+              "p": 0.186186,
+              "prior": 0.17037,
+              "q": -0.09123
+            },
+            {
+              "uci": "d5d4",
+              "n": 39,
+              "p": 0.117117,
+              "prior": 0.190144,
+              "q": -0.05534
+            }
+          ],
+          "nodes": 300,
+          "depth": 18,
+          "nps": 672,
+          "elapsed": 0.4466829299926758
+        },
+        {
+          "engine_move_idx": 4,
+          "expected": "e6d7",
+          "played": "d6d5",
+          "correct": false,
+          "alt_mate": false,
+          "rank": 5,
+          "effective_rank": 5,
+          "in_top_k": false,
+          "prob": 0.006689,
+          "effective_prob": 0.006689,
+          "prior": 0.023532,
+          "effective_prior": 0.023532,
+          "visits": 2,
+          "root_total": 299,
+          "q": -0.53667,
+          "prob_deficit": 0.993311,
+          "prob_gap_to_top1": 0.909699,
+          "top_moves": [
+            {
+              "uci": "d6d5",
+              "n": 274,
+              "p": 0.916388,
+              "prior": 0.51348,
+              "q": -0.0483
+            },
+            {
+              "uci": "e6d5",
+              "n": 7,
+              "p": 0.023411,
+              "prior": 0.060104,
+              "q": -0.33284
+            },
+            {
+              "uci": "e6e5",
+              "n": 7,
+              "p": 0.023411,
+              "prior": 0.212862,
+              "q": -0.75487
+            }
+          ],
+          "nodes": 300,
+          "depth": 18,
+          "nps": 630,
+          "elapsed": 0.47615766525268555
+        }
+      ]
+    },
+    {
+      "PuzzleId": "anXuK",
+      "Rating": 2040.0,
+      "Themes": "advantage middlegame short",
+      "ExpectedMoves": "d3g6 h7g6 c2g6 h6g7",
+      "PlayedMoves": "d3g6 h7g6 c2g6 h6g7",
+      "Failed": false,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.781104042893,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "h7g6",
+          "played": "h7g6",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.782609,
+          "effective_prob": 0.782609,
+          "prior": 0.563099,
+          "effective_prior": 0.563099,
+          "visits": 234,
+          "root_total": 299,
+          "q": 0.29562,
+          "prob_deficit": 0.217391,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "h7g6",
+              "n": 234,
+              "p": 0.782609,
+              "prior": 0.563099,
+              "q": 0.29562
+            },
+            {
+              "uci": "h6d2",
+              "n": 49,
+              "p": 0.16388,
+              "prior": 0.37013,
+              "q": 0.14236
+            },
+            {
+              "uci": "c8f5",
+              "n": 8,
+              "p": 0.026756,
+              "prior": 0.003036,
+              "q": 0.16651
+            }
+          ],
+          "nodes": 300,
+          "depth": 12,
+          "nps": 582,
+          "elapsed": 0.5155985355377197
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "h6g7",
+          "played": "h6g7",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.998077,
+          "effective_prob": 0.998077,
+          "prior": 0.979632,
+          "effective_prior": 0.979632,
+          "visits": 519,
+          "root_total": 520,
+          "q": 0.27282,
+          "prob_deficit": 0.001923000000000008,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "h6g7",
+              "n": 519,
+              "p": 0.998077,
+              "prior": 0.979632,
+              "q": 0.27282
+            },
+            {
+              "uci": "g8h8",
+              "n": 1,
+              "p": 0.001923,
+              "prior": 0.020368,
+              "q": -0.69469
+            }
+          ],
+          "nodes": 300,
+          "depth": 11,
+          "nps": 656,
+          "elapsed": 0.457841157913208
+        }
+      ]
+    },
+    {
+      "PuzzleId": "Rady2",
+      "Rating": 2470.0,
+      "Themes": "crushing long middlegame sacrifice",
+      "ExpectedMoves": "e4g3 e1g3 c7g3 g4h6 g8f8 d4c5",
+      "PlayedMoves": "e4g3 e1g3 c7g3 g4h6 g8f8 d3h7",
+      "Failed": true,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.003329417322912681,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "e1g3",
+          "played": "e1g3",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.333333,
+          "effective_prob": 0.333333,
+          "prior": 0.205248,
+          "effective_prior": 0.205248,
+          "visits": 1,
+          "root_total": 3,
+          "q": 0.53663,
+          "prob_deficit": 0.666667,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "e1g3",
+              "n": 1,
+              "p": 0.333333,
+              "prior": 0.205248,
+              "q": 0.53663
+            },
+            {
+              "uci": "h1h2",
+              "n": 1,
+              "p": 0.333333,
+              "prior": 0.178383,
+              "q": -0.05252
+            },
+            {
+              "uci": "h1g1",
+              "n": 1,
+              "p": 0.333333,
+              "prior": 0.616369,
+              "q": -0.23447
+            }
+          ],
+          "nodes": 4,
+          "depth": 1,
+          "nps": 305,
+          "elapsed": 0.014272928237915039
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "g4h6",
+          "played": "g4h6",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.494983,
+          "effective_prob": 0.494983,
+          "prior": 0.091933,
+          "effective_prior": 0.091933,
+          "visits": 148,
+          "root_total": 299,
+          "q": -0.44777,
+          "prob_deficit": 0.505017,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "g4h6",
+              "n": 148,
+              "p": 0.494983,
+              "prior": 0.091933,
+              "q": -0.44777
+            },
+            {
+              "uci": "d3h7",
+              "n": 44,
+              "p": 0.147157,
+              "prior": 0.31904,
+              "q": -0.78032
+            },
+            {
+              "uci": "g4f6",
+              "n": 27,
+              "p": 0.090301,
+              "prior": 0.099887,
+              "q": -0.70068
+            }
+          ],
+          "nodes": 300,
+          "depth": 9,
+          "nps": 634,
+          "elapsed": 0.47388672828674316
+        },
+        {
+          "engine_move_idx": 3,
+          "expected": "d4c5",
+          "played": "d3h7",
+          "correct": false,
+          "alt_mate": false,
+          "rank": 4,
+          "effective_rank": 4,
+          "in_top_k": false,
+          "prob": 0.020179,
+          "effective_prob": 0.020179,
+          "prior": 0.02731,
+          "effective_prior": 0.02731,
+          "visits": 9,
+          "root_total": 446,
+          "q": -0.27755,
+          "prob_deficit": 0.979821,
+          "prob_gap_to_top1": 0.683857,
+          "top_moves": [
+            {
+              "uci": "d3h7",
+              "n": 314,
+              "p": 0.704036,
+              "prior": 0.314252,
+              "q": -0.38676
+            },
+            {
+              "uci": "h1g1",
+              "n": 60,
+              "p": 0.134529,
+              "prior": 0.023689,
+              "q": 0.13018
+            },
+            {
+              "uci": "h6f7",
+              "n": 13,
+              "p": 0.029148,
+              "prior": 0.123306,
+              "q": -0.62962
+            }
+          ],
+          "nodes": 300,
+          "depth": 9,
+          "nps": 648,
+          "elapsed": 0.4636538028717041
+        }
+      ]
+    },
+    {
+      "PuzzleId": "1Mo82",
+      "Rating": 2070.0,
+      "Themes": "advancedPawn advantage opening short",
+      "ExpectedMoves": "d7e6 d6c7 d8c7 f3g5",
+      "PlayedMoves": "d7e6 f3e5",
+      "Failed": true,
+      "AltMate": false,
+      "ExpectedSolveProb": 0.031924757525,
+      "MoveLogs": [
+        {
+          "engine_move_idx": 1,
+          "expected": "d6c7",
+          "played": "f3e5",
+          "correct": false,
+          "alt_mate": false,
+          "rank": 4,
+          "effective_rank": 4,
+          "in_top_k": false,
+          "prob": 0.033445,
+          "effective_prob": 0.033445,
+          "prior": 0.039391,
+          "effective_prior": 0.039391,
+          "visits": 10,
+          "root_total": 299,
+          "q": -0.55013,
+          "prob_deficit": 0.966555,
+          "prob_gap_to_top1": 0.401338,
+          "top_moves": [
+            {
+              "uci": "f3e5",
+              "n": 130,
+              "p": 0.434783,
+              "prior": 0.08673,
+              "q": -0.27897
+            },
+            {
+              "uci": "c4e6",
+              "n": 80,
+              "p": 0.267559,
+              "prior": 0.041852,
+              "q": -0.26813
+            },
+            {
+              "uci": "f3d4",
+              "n": 72,
+              "p": 0.240803,
+              "prior": 0.797774,
+              "q": -0.53688
+            }
+          ],
+          "nodes": 300,
+          "depth": 9,
+          "nps": 604,
+          "elapsed": 0.4971456527709961
+        },
+        {
+          "engine_move_idx": 2,
+          "expected": "f3g5",
+          "played": "f3g5",
+          "correct": true,
+          "alt_mate": false,
+          "rank": 1,
+          "effective_rank": 1,
+          "in_top_k": true,
+          "prob": 0.954545,
+          "effective_prob": 0.954545,
+          "prior": 0.683394,
+          "effective_prior": 0.683394,
+          "visits": 294,
+          "root_total": 308,
+          "q": 0.50938,
+          "prob_deficit": 0.04545500000000002,
+          "prob_gap_to_top1": 0.0,
+          "top_moves": [
+            {
+              "uci": "f3g5",
+              "n": 294,
+              "p": 0.954545,
+              "prior": 0.683394,
+              "q": 0.50938
+            },
+            {
+              "uci": "f3d4",
+              "n": 6,
+              "p": 0.019481,
+              "prior": 0.245997,
+              "q": -0.42801
+            },
+            {
+              "uci": "f3h4",
+              "n": 1,
+              "p": 0.003247,
+              "prior": 0.002529,
+              "q": -0.52491
+            }
+          ],
+          "nodes": 300,
+          "depth": 11,
+          "nps": 514,
+          "elapsed": 0.5840587615966797
+        }
+      ]
+    }
+  ]
+}

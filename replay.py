@@ -40,6 +40,7 @@ class Replay:
     def __init__(self, capacity):
         self.capacity = capacity
         self.total = 0
+        self.size = 0
         self.states = np.empty((capacity, STATE_BYTES), np.uint8)
         self.actions = np.empty((capacity, MAX_LEGAL), np.uint16)
         self.visits = np.empty_like(self.actions)
@@ -50,7 +51,7 @@ class Replay:
         self.flags = np.empty(capacity, np.uint8)
 
     def __len__(self):
-        return min(self.total, self.capacity)
+        return self.size
 
     def append(self, states, actions, visits, wdl, q_root=None, moves_left=None, flags=None):
         n = len(states)
@@ -81,6 +82,7 @@ class Replay:
         else:
             self.flags[idx] = flags[-take:]
         self.total = end
+        self.size = min(self.capacity, self.size + n)
 
     def read(self, idx):
         width = int(self.width[idx].max())
@@ -98,14 +100,19 @@ class Replay:
             self.flags[idx],
         )
 
+    def _sample_idx(self, rng, count):
+        if self.size == self.capacity:
+            return rng.integers(self.capacity, size=count)
+        return (self.total - self.size + rng.integers(self.size, size=count)) % self.capacity
+
     def sample(self, rng, count, full_width=False):
-        idx = rng.integers(len(self), size=count)
+        idx = self._sample_idx(rng, count)
         if full_width:
             return self.states[idx], self.actions[idx], self.visits[idx], self.wdl[idx]
         return self.read(idx)
 
     def sample_v2(self, rng, count, full_width=True):
-        idx = rng.integers(len(self), size=count)
+        idx = self._sample_idx(rng, count)
         if full_width:
             return (
                 self.states[idx],
@@ -128,7 +135,10 @@ class Replay:
 
     def restore(self, refs, directory, total):
         start = max(0, total - self.capacity)
+        if refs:
+            start = max(start, refs[0][0])
         self.total = start
+        self.size = 0
         for lo, hi, sha in refs:
             if hi <= start:
                 continue

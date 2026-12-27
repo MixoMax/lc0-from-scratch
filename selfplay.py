@@ -131,6 +131,190 @@ def load_fortran_lib():
                 ]
                 lib.f_unpack_states_nhwc.restype = None
 
+            # Optional V2 Winograd NN inference kernels
+            if hasattr(lib, "f_v2_unpack_and_wino_stem"):
+                lib.f_v2_unpack_and_wino_stem.argtypes = [
+                    ctypes.c_int32,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_int32,
+                ]
+                lib.f_v2_unpack_and_wino_stem.restype = None
+
+            if hasattr(lib, "f_v2_stem_epilogue"):
+                lib.f_v2_stem_epilogue.argtypes = [
+                    ctypes.c_int32,
+                    ctypes.c_int32,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_int32,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_int32,
+                ]
+                lib.f_v2_stem_epilogue.restype = None
+
+            if hasattr(lib, "f_v2_mid_block"):
+                lib.f_v2_mid_block.argtypes = [
+                    ctypes.c_int32,
+                    ctypes.c_int32,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_int32,
+                ]
+                lib.f_v2_mid_block.restype = None
+
+            if hasattr(lib, "f_v2_end_block"):
+                lib.f_v2_end_block.argtypes = [
+                    ctypes.c_int32,
+                    ctypes.c_int32,
+                    ctypes.c_int32,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_int32,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_int32,
+                ]
+                lib.f_v2_end_block.restype = None
+
+            if hasattr(lib, "f_v2_heads_legal"):
+                lib.f_v2_heads_legal.argtypes = [
+                    ctypes.c_int32,
+                    ctypes.c_int32,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_int32,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_int32,
+                ]
+                lib.f_v2_heads_legal.restype = None
+
+            if hasattr(lib, "f_v2_heads_full"):
+                lib.f_v2_heads_full.argtypes = [
+                    ctypes.c_int32,
+                    ctypes.c_int32,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_int32,
+                ]
+                lib.f_v2_heads_full.restype = None
+
+            # Optional competitive single-tree UCI MCTS engine
+            if hasattr(lib, "f_uci_create"):
+                lib.f_uci_create.argtypes = []
+                lib.f_uci_create.restype = ctypes.c_void_p
+
+            if hasattr(lib, "f_uci_destroy"):
+                lib.f_uci_destroy.argtypes = [ctypes.c_void_p]
+                lib.f_uci_destroy.restype = None
+
+            if hasattr(lib, "f_uci_new_game"):
+                lib.f_uci_new_game.argtypes = [ctypes.c_void_p]
+                lib.f_uci_new_game.restype = None
+
+            if hasattr(lib, "f_uci_set_position"):
+                lib.f_uci_set_position.argtypes = [
+                    ctypes.c_void_p,
+                    ctypes.c_char_p,
+                    ctypes.c_int32,
+                    ctypes.c_char_p,
+                    ctypes.c_int32,
+                ]
+                lib.f_uci_set_position.restype = ctypes.c_int32
+
+            if hasattr(lib, "f_uci_position_info"):
+                lib.f_uci_position_info.argtypes = [
+                    ctypes.c_void_p,
+                    ctypes.POINTER(ctypes.c_int32),
+                    ctypes.POINTER(ctypes.c_int32),
+                    ctypes.c_char_p,
+                    ctypes.POINTER(ctypes.c_int32),
+                    ctypes.POINTER(ctypes.c_int32),
+                ]
+                lib.f_uci_position_info.restype = None
+
+            if hasattr(lib, "f_uci_collect_batch"):
+                lib.f_uci_collect_batch.argtypes = [
+                    ctypes.c_void_p,
+                    ctypes.c_int32,
+                    ctypes.c_int32,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.POINTER(ctypes.c_int32),
+                    ctypes.POINTER(ctypes.c_int32),
+                    ctypes.POINTER(ctypes.c_int32),
+                    ctypes.POINTER(ctypes.c_int32),
+                    ctypes.POINTER(ctypes.c_int32),
+                ]
+                lib.f_uci_collect_batch.restype = None
+
+            if hasattr(lib, "f_uci_accept_batch"):
+                lib.f_uci_accept_batch.argtypes = [
+                    ctypes.c_void_p,
+                    ctypes.c_int32,
+                    ctypes.c_int32,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                ]
+                lib.f_uci_accept_batch.restype = None
+
+            if hasattr(lib, "f_uci_best_move"):
+                lib.f_uci_best_move.argtypes = [
+                    ctypes.c_void_p,
+                    ctypes.c_char_p,
+                    ctypes.POINTER(ctypes.c_int32),
+                    ctypes.POINTER(ctypes.c_int32),
+                    ctypes.POINTER(ctypes.c_int32),
+                    ctypes.POINTER(ctypes.c_float),
+                    ctypes.c_char_p,
+                    ctypes.POINTER(ctypes.c_int32),
+                ]
+                lib.f_uci_best_move.restype = None
+
+            if hasattr(lib, "f_uci_root_stats"):
+                lib.f_uci_root_stats.argtypes = [
+                    ctypes.c_void_p,
+                    ctypes.c_int32,
+                    ctypes.POINTER(ctypes.c_int32),
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.POINTER(ctypes.c_int32),
+                    ctypes.POINTER(ctypes.c_int32),
+                ]
+                lib.f_uci_root_stats.restype = None
+
             lib.f_init_engine()
             _LIB = lib
     return _LIB

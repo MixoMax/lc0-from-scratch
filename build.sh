@@ -16,6 +16,8 @@ ENGINE_SOURCES=(
     src/Engine/precomputed_attack_tables.f90
     src/Engine/bitboard_engine.f90
     src/Engine/bb_search.f90
+    src/Engine/bb_nn_v2.f90
+    src/Engine/bb_uci_search.f90
 ) # Note: keep in this order!
 $FC $FFLAGS $MODFLAG -fPIC -shared -o bin/libbb_chess.so "${ENGINE_SOURCES[@]}" src/Engine/bb_main.f90
 echo "Built libbb_chess.so"

@@ -200,15 +200,18 @@ def host_limits():
 
 
 def cpu_supports_bf16():
+    """Return True only when the CPU advertises native hardware BF16 instructions."""
     try:
-        os.environ.setdefault("TORCH_DEVICE_BACKEND_AUTOLOAD", "0")
-        import torch
-
-        x = torch.ones((2, 2), dtype=torch.bfloat16)
-        y = torch.ones((2, 2), dtype=torch.bfloat16)
-        z = x + y
-        return z.dtype == torch.bfloat16
-    except Exception:
+        cpuinfo = Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="replace")
+        for line in cpuinfo.splitlines():
+            if line.startswith(("flags", "Features")):
+                _, _, rhs = line.partition(":")
+                tokens = set(rhs.lower().split())
+                if tokens & {"avx512_bf16", "amx_bf16", "bf16"}:
+                    return True
+                return False
+        return False
+    except OSError:
         return False
 
 
