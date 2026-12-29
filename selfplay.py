@@ -96,6 +96,55 @@ def load_fortran_lib():
                 ]
                 lib.f_pool_create_v2.restype = ctypes.c_void_p
 
+            if hasattr(lib, "f_pool_set_v2_options"):
+                lib.f_pool_set_v2_options.argtypes = [
+                    ctypes.c_void_p,
+                    ctypes.c_int32,
+                    ctypes.c_int32,
+                    ctypes.c_float,
+                    ctypes.c_int32,
+                    ctypes.c_float,
+                    ctypes.c_int32,
+                    ctypes.c_int32,
+                    ctypes.c_float,
+                    ctypes.c_int32,
+                ]
+                lib.f_pool_set_v2_options.restype = None
+
+            if hasattr(lib, "f_pool_set_eval_cache"):
+                lib.f_pool_set_eval_cache.argtypes = [ctypes.c_void_p, ctypes.c_int32]
+                lib.f_pool_set_eval_cache.restype = None
+
+            if hasattr(lib, "f_pool_bump_eval_gen"):
+                lib.f_pool_bump_eval_gen.argtypes = [ctypes.c_void_p]
+                lib.f_pool_bump_eval_gen.restype = None
+
+            if hasattr(lib, "f_pool_accept_and_step_slot"):
+                lib.f_pool_accept_and_step_slot.argtypes = [
+                    ctypes.c_void_p,
+                    ctypes.c_int32,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.POINTER(ctypes.c_int32),
+                    ctypes.POINTER(ctypes.c_int32),
+                    ctypes.POINTER(ctypes.c_int32),
+                ]
+                lib.f_pool_accept_and_step_slot.restype = None
+
+            if hasattr(lib, "f_pool_accept_and_step_slot_nhwc"):
+                lib.f_pool_accept_and_step_slot_nhwc.argtypes = [
+                    ctypes.c_void_p,
+                    ctypes.c_int32,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.c_void_p,
+                    ctypes.POINTER(ctypes.c_int32),
+                    ctypes.POINTER(ctypes.c_int32),
+                    ctypes.POINTER(ctypes.c_int32),
+                ]
+                lib.f_pool_accept_and_step_slot_nhwc.restype = None
+
             if hasattr(lib, "f_pool_step_slot_nhwc"):
                 lib.f_pool_step_slot_nhwc.argtypes = [
                     ctypes.c_void_p,
@@ -448,6 +497,16 @@ class FortranActors:
         forced_playouts_k=0.0,
         nhwc_mode=False,
         v2=False,
+        fast_early_stop=False,
+        single_move_skip=False,
+        resign_threshold=-2.0,
+        resign_plies=4,
+        resign_disable_prob=0.15,
+        draw_adj_ply=0,
+        draw_adj_halfmove=30,
+        draw_adj_threshold=0.03,
+        draw_adj_plies=10,
+        eval_cache_mb=0,
     ):
         import numpy as np
 
@@ -528,6 +587,23 @@ class FortranActors:
                 int(threads),
                 int(seeds[0]),
             )
+            if hasattr(self._lib, "f_pool_set_v2_options") and (
+                fast_early_stop or single_move_skip or resign_threshold > -1.5 or draw_adj_ply > 0
+            ):
+                self._lib.f_pool_set_v2_options(
+                    self._pool,
+                    1 if fast_early_stop else 0,
+                    1 if single_move_skip else 0,
+                    float(resign_threshold),
+                    int(resign_plies),
+                    float(resign_disable_prob),
+                    int(draw_adj_ply),
+                    int(draw_adj_halfmove),
+                    float(draw_adj_threshold),
+                    int(draw_adj_plies),
+                )
+            if hasattr(self._lib, "f_pool_set_eval_cache") and int(eval_cache_mb) > 0:
+                self._lib.f_pool_set_eval_cache(self._pool, int(eval_cache_mb))
         else:
             self._pool = self._lib.f_pool_create(
                 n_slots,
@@ -541,6 +617,11 @@ class FortranActors:
         self._error = None
         self._thread = threading.Thread(target=self._run, daemon=True, name="fortran-selfplay")
         self._thread.start()
+
+    def bump_eval_gen(self):
+        """Invalidate per-thread Fortran NN eval caches in O(1) after a weight sync."""
+        if self._pool and hasattr(self._lib, "f_pool_bump_eval_gen"):
+            self._lib.f_pool_bump_eval_gen(self._pool)
 
     def notify_slot(self, slot):
         """Mark a slot's evaluator output buffer ready and wake the actor thread immediately."""
@@ -577,6 +658,11 @@ class FortranActors:
         cap = ctypes.c_int32()
         needs_accept = [False] * self.n_slots
         step_fn = self._lib.f_pool_step_slot_nhwc if self.nhwc_mode else self._lib.f_pool_step_slot
+        fused_fn = (
+            getattr(self._lib, "f_pool_accept_and_step_slot_nhwc", None)
+            if self.nhwc_mode
+            else getattr(self._lib, "f_pool_accept_and_step_slot", None)
+        )
 
         try:
             while not self._stop.is_set():
@@ -584,24 +670,44 @@ class FortranActors:
                 for slot in range(self.n_slots):
                     if self._stop.is_set():
                         break
+                    xs, ids, ans = self.views[slot]
                     if needs_accept[slot]:
                         if not self._consume_ready(slot):
                             continue
-                        self._lib.f_pool_accept_slot(
-                            self._pool, slot, self.views[slot][2].ctypes.data
+                        if fused_fn is not None:
+                            fused_fn(
+                                self._pool,
+                                slot,
+                                ans.ctypes.data,
+                                xs.ctypes.data,
+                                ids.ctypes.data,
+                                ctypes.byref(widest),
+                                ctypes.byref(searched),
+                                ctypes.byref(n_fin),
+                            )
+                            needs_accept[slot] = False
+                        else:
+                            self._lib.f_pool_accept_slot(self._pool, slot, ans.ctypes.data)
+                            needs_accept[slot] = False
+                            step_fn(
+                                self._pool,
+                                slot,
+                                xs.ctypes.data,
+                                ids.ctypes.data,
+                                ctypes.byref(widest),
+                                ctypes.byref(searched),
+                                ctypes.byref(n_fin),
+                            )
+                    else:
+                        step_fn(
+                            self._pool,
+                            slot,
+                            xs.ctypes.data,
+                            ids.ctypes.data,
+                            ctypes.byref(widest),
+                            ctypes.byref(searched),
+                            ctypes.byref(n_fin),
                         )
-                        needs_accept[slot] = False
-
-                    xs, ids, _ = self.views[slot]
-                    step_fn(
-                        self._pool,
-                        slot,
-                        xs.ctypes.data,
-                        ids.ctypes.data,
-                        ctypes.byref(widest),
-                        ctypes.byref(searched),
-                        ctypes.byref(n_fin),
-                    )
                     finished = []
                     for g in range(n_fin.value):
                         self._lib.f_pool_finished_meta(

@@ -16,7 +16,7 @@ module bitboard_engine
     public :: unpack_single_state_nhwc, unpack_states_nhwc
     public :: perft
 
-    integer(int32), parameter :: MAX_HIST = 4096
+    integer(int32), parameter :: MAX_HIST = 512
     integer(int32), parameter :: FLAG_NONE = 0, FLAG_EP = 1, FLAG_CASTLE = 2
 
     type :: Board
@@ -96,7 +96,7 @@ contains
     end subroutine put_piece
 
     subroutine board_init_startpos(b)
-        type(Board), intent(out) :: b
+        type(Board), intent(inout) :: b
         integer(int32) :: fl
         integer(int32), parameter :: back_rank(0:7) = (/ ROOK, KNIGHT, BISHOP, QUEEN, KING, BISHOP, KNIGHT, ROOK /)
 
@@ -826,7 +826,10 @@ contains
         lo = max(0, b%ply - b%halfmove)
         cnt = 1
         do idx = b%ply - 2, lo, -2
-            if (b%hash_hist(idx) == k) cnt = cnt + 1
+            if (b%hash_hist(idx) == k) then
+                cnt = cnt + 1
+                if (cnt >= 3) exit
+            end if
         end do
         count_occurrences = cnt
     end function count_occurrences
@@ -1021,21 +1024,56 @@ contains
 
         integer(int64) :: masks(40), w
         integer(int32) :: m, sq, rk, fl
+        integer(int8)  :: c13, c14, c15, c16, c21, c22, c40
 
         out_nhwc = 0_int8
         masks = transfer(packed(1:320), masks)
-        do m = 1, 40
+
+        ! Only bit-scatter sparse piece/occupancy/check/ep/history planes.
+        do m = 1, 12
             w = masks(m)
             do while (w /= 0_int64)
                 sq = trailz(w)
                 w = iand(w, w - 1_int64)
-                rk = ishft(sq, -3)
-                fl = iand(sq, 7)
-                out_nhwc(m, fl + 1, rk + 1) = 1_int8
+                out_nhwc(m, iand(sq, 7) + 1, ishft(sq, -3) + 1) = 1_int8
             end do
         end do
+        do m = 17, 20
+            w = masks(m)
+            do while (w /= 0_int64)
+                sq = trailz(w)
+                w = iand(w, w - 1_int64)
+                out_nhwc(m, iand(sq, 7) + 1, ishft(sq, -3) + 1) = 1_int8
+            end do
+        end do
+        do m = 23, 38
+            w = masks(m)
+            do while (w /= 0_int64)
+                sq = trailz(w)
+                w = iand(w, w - 1_int64)
+                out_nhwc(m, iand(sq, 7) + 1, ishft(sq, -3) + 1) = 1_int8
+            end do
+        end do
+
+        ! Fill constant full-board planes (13-16, 21-22, 40), checkerboard (39), and scalars (41-52).
+        c13 = merge(1_int8, 0_int8, masks(13) /= 0_int64)
+        c14 = merge(1_int8, 0_int8, masks(14) /= 0_int64)
+        c15 = merge(1_int8, 0_int8, masks(15) /= 0_int64)
+        c16 = merge(1_int8, 0_int8, masks(16) /= 0_int64)
+        c21 = merge(1_int8, 0_int8, masks(21) /= 0_int64)
+        c22 = merge(1_int8, 0_int8, masks(22) /= 0_int64)
+        c40 = merge(1_int8, 0_int8, masks(40) /= 0_int64)
         do rk = 1, 8
             do fl = 1, 8
+                sq = (rk - 1) * 8 + (fl - 1)
+                out_nhwc(13, fl, rk) = c13
+                out_nhwc(14, fl, rk) = c14
+                out_nhwc(15, fl, rk) = c15
+                out_nhwc(16, fl, rk) = c16
+                out_nhwc(21, fl, rk) = c21
+                out_nhwc(22, fl, rk) = c22
+                out_nhwc(39, fl, rk) = int(iand(ishft(masks(39), -sq), 1_int64), int8)
+                out_nhwc(40, fl, rk) = c40
                 out_nhwc(41:52, fl, rk) = packed(321:332)
             end do
         end do
@@ -1048,7 +1086,7 @@ contains
         integer(int32) :: b
 
         if (n <= 0) return
-        !$omp parallel do if(n >= 16) schedule(static) private(b)
+        !$omp parallel do if(n >= 16) num_threads(4) schedule(static) private(b)
         do b = 1, n
             call unpack_single_state_nhwc(packed(:, b), out_nhwc(:, :, :, b))
         end do

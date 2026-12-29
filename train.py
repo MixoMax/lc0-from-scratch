@@ -1,5 +1,6 @@
 """AlphaZero-style chess self-play and training. Run python train.py --help."""
 
+from collections import deque
 import argparse
 import json
 import os
@@ -43,6 +44,9 @@ _MUTABLE_ON_RESUME = {
     "leaves_per_game",
     "k_steps",
     "capacity",
+    "infer_batch",
+    "n_slots",
+    "games_per_actor",
 }
 
 
@@ -136,6 +140,36 @@ def arguments():
     p.add_argument("--games-per-actor", type=int, help="concurrent games in each search slot")
     p.add_argument(
         "--inference-batch", type=int, help="cap on evaluator batch (default uses preset/probe)"
+    )
+    p.add_argument(
+        "--infer-mode",
+        choices=["auto", "bf16", "winograd", "int8", "winograd-int8"],
+        default="auto",
+        help="JAX v2 TPU inference kernel mode (auto picks winograd-int8 on TPU, bf16 on CPU)",
+    )
+    p.add_argument(
+        "--resign-threshold",
+        type=float,
+        default=-0.96,
+        help="v2 Fortran self-play resignation Q threshold (<= -1.5 disables)",
+    )
+    p.add_argument(
+        "--resign-disable-prob",
+        type=float,
+        default=0.15,
+        help="fraction of v2 self-play games with resignation and draw adjudication disabled",
+    )
+    p.add_argument(
+        "--draw-adj-ply",
+        type=int,
+        default=100,
+        help="minimum ply for v2 self-play draw adjudication (0 disables)",
+    )
+    p.add_argument(
+        "--eval-cache-mb",
+        type=int,
+        default=32,
+        help="per-pool Fortran NN eval transposition cache size in MiB (0 disables)",
     )
     p.add_argument("--microbatch", type=int, help="training microbatch (default benchmarks GPU)")
 
@@ -318,10 +352,21 @@ def make_remote(args):
     return Remote(args.server, os.getenv("CHECKPOINT_TOKEN"))
 
 
-def make_actors(engine, n, games, cfg, seeds, threads, nhwc_mode=False, v2=False):
+def make_actors(
+    engine,
+    n,
+    games,
+    cfg,
+    seeds,
+    threads,
+    nhwc_mode=False,
+    v2=False,
+    v2_options=None,
+):
     from selfplay import Actors, FortranActors
 
     if engine == "fortran":
+        opts = v2_options or {}
         return FortranActors(
             n,
             games,
@@ -334,6 +379,7 @@ def make_actors(engine, n, games, cfg, seeds, threads, nhwc_mode=False, v2=False
             forced_playouts_k=float(cfg.get("forced_playouts_k", 0.0)),
             nhwc_mode=nhwc_mode,
             v2=v2,
+            **opts,
         )
     return Actors(n, games, cfg, seeds)
 
@@ -416,10 +462,16 @@ def run_jax_tpu_loop(args, cfg, state, store, started, stop, engine, threads):
     trainer = JAXTrainer(cfg, state, store, device, compute_dtype, profile)
     del state
 
-    infer_cap = int(args.inference_batch or cfg.get("infer_batch", 1024))
-    n_slots = int(args.actors or cfg.get("n_slots", 3))
-    games = int(args.games_per_actor or cfg.get("games_per_actor", 256))
+    infer_cap = int(args.inference_batch or cfg.get("infer_batch", 2048))
+    n_slots = int(args.actors or max(4, cfg.get("n_slots", 4)))
     lpg = int(cfg.get("leaves_per_game", 4))
+    cfg_games = int(cfg.get("games_per_actor", 256))
+    if args.games_per_actor is not None:
+        games = int(args.games_per_actor)
+    elif cfg_games * lpg == infer_cap:
+        games = cfg_games
+    else:
+        games = max(1, infer_cap // lpg)
     key_size = cfg.get("key_size")
     se_channels = cfg.get("se_channels")
     est_fwd_flops = fwd_flops_per_pos(cfg["width"], cfg["blocks"], key_size, se_channels)
@@ -427,15 +479,37 @@ def run_jax_tpu_loop(args, cfg, state, store, started, stop, engine, threads):
         cfg["width"], cfg["blocks"], key_size, se_channels, train=True
     )
 
-    evaluator = JAXEvaluator(trainer.ema_params, compute_dtype, infer_cap)
-    use_nhwc = engine == "fortran"
+    # Packed (B, 332) uint8 states cut H2D transfer 12.3x and eliminate CPU unpack.
+    use_nhwc = False
+    evaluator = JAXEvaluator(
+        trainer.ema_params,
+        compute_dtype,
+        infer_cap,
+        infer_mode=args.infer_mode,
+        device=device,
+        packed_input=(not use_nhwc),
+    )
     actors = prefetcher = None
     replay_lock = threading.Lock()
     xla_synced_after_compile = False
-    pending = None
+    in_flight = deque()
+    max_in_flight = min(2, max(1, n_slots - 1))
+    v2_options = (
+        {
+            "fast_early_stop": True,
+            "single_move_skip": True,
+            "resign_threshold": float(args.resign_threshold),
+            "resign_disable_prob": float(args.resign_disable_prob),
+            "draw_adj_ply": int(args.draw_adj_ply),
+            "eval_cache_mb": int(args.eval_cache_mb),
+        }
+        if engine == "fortran"
+        else None
+    )
 
     print(
         f"start backend=jax device={device} tier={profile['tier']} dtype={compute_dtype} "
+        f"infer_mode={evaluator.infer_mode} packed_h2d={not use_nhwc} "
         f"step={trainer.step} games={trainer.completed} replay={trainer.replay_len} "
         f"parameters={trainer.param_count} engine={engine} threads={threads} "
         f"slots={n_slots} games/slot={games} leaves/game={lpg} infer_cap={infer_cap} "
@@ -446,7 +520,15 @@ def run_jax_tpu_loop(args, cfg, state, store, started, stop, engine, threads):
     try:
         seeds = trainer.rng.integers(2**63, size=n_slots, dtype=np.int64)
         actors = make_actors(
-            engine, n_slots, games, cfg, seeds, threads, nhwc_mode=use_nhwc, v2=True
+            engine,
+            n_slots,
+            games,
+            cfg,
+            seeds,
+            threads,
+            nhwc_mode=use_nhwc,
+            v2=True,
+            v2_options=v2_options,
         )
         prefetcher = BatchPrefetcher(
             trainer.replay,
@@ -456,6 +538,8 @@ def run_jax_tpu_loop(args, cfg, state, store, started, stop, engine, threads):
             unpack_fn=unpack_states_nhwc,
             lock=replay_lock,
             min_rows=cfg["warm_rows"],
+            device=device,
+            pack_on_tpu=True,
         ).start()
 
         last_log = time.monotonic()
@@ -473,9 +557,20 @@ def run_jax_tpu_loop(args, cfg, state, store, started, stop, engine, threads):
                 break
             actors.check()
             trainer.poll()
-            trainer.maybe_save(now, args.checkpoint_minutes)
+            trainer.maybe_save(now, args.checkpoint_minutes, lock=replay_lock)
 
-            wait_s = 0.0 if (pending is not None or trainer.can_train) else 0.05
+            if len(in_flight) >= max_in_flight:
+                t_fin = time.monotonic()
+                evaluator.finish(in_flight.popleft(), actors)
+                infer_s += time.monotonic() - t_fin
+
+            if not in_flight:
+                wait_s = 0.05
+            elif trainer.can_train:
+                wait_s = 0.0
+            else:
+                wait_s = 0.0 if evaluator.is_ready(in_flight[0]) else 0.001
+
             t = time.monotonic()
             msgs = actors.collect(infer_cap, 0.0, wait_s)
             idle_s += time.monotonic() - t
@@ -483,13 +578,13 @@ def run_jax_tpu_loop(args, cfg, state, store, started, stop, engine, threads):
             for slot_idx, widest, simulations, finished in msgs:
                 xs, ids, _ = actors.views[slot_idx]
                 t_sub = time.monotonic()
-                new_pending = evaluator.submit(slot_idx, xs, ids[:, :widest])
+                new_pending = evaluator.submit(slot_idx, xs, ids, widest=widest)
                 infer_s += time.monotonic() - t_sub
-                if pending is not None:
+                in_flight.append(new_pending)
+                while len(in_flight) >= max_in_flight:
                     t_fin = time.monotonic()
-                    evaluator.finish(pending, actors)
+                    evaluator.finish(in_flight.popleft(), actors)
                     infer_s += time.monotonic() - t_fin
-                pending = new_pending
                 rows_n = xs.shape[0]
                 batches += max(1, (rows_n + infer_cap - 1) // infer_cap)
                 leaves += rows_n
@@ -498,18 +593,16 @@ def run_jax_tpu_loop(args, cfg, state, store, started, stop, engine, threads):
                     with replay_lock:
                         trainer.ingest(finished)
 
-            if not msgs and pending is not None:
+            if not msgs and in_flight and (evaluator.is_ready(in_flight[0]) or trainer.can_train):
                 t_fin = time.monotonic()
-                evaluator.finish(pending, actors)
+                evaluator.finish(in_flight.popleft(), actors)
                 infer_s += time.monotonic() - t_fin
-                pending = None
 
             if trainer.can_train:
-                if pending is not None:
+                while in_flight:
                     t_fin = time.monotonic()
-                    evaluator.finish(pending, actors)
+                    evaluator.finish(in_flight.popleft(), actors)
                     infer_s += time.monotonic() - t_fin
-                    pending = None
                 t_tr = time.monotonic()
                 super_batch = prefetcher.get()
                 metrics = trainer.train_k_steps(super_batch)
@@ -519,6 +612,8 @@ def run_jax_tpu_loop(args, cfg, state, store, started, stop, engine, threads):
                 last_metrics = metrics
                 if advanced > 0:
                     evaluator.sync_weights(trainer.ema_params)
+                    if hasattr(actors, "bump_eval_gen"):
+                        actors.bump_eval_gen()
                 if is_drive and not xla_synced_after_compile:
                     n_saved = store.remote.sync_xla_cache_to_drive(cache_dir)
                     if n_saved:
@@ -564,9 +659,8 @@ def run_jax_tpu_loop(args, cfg, state, store, started, stop, engine, threads):
                     time.monotonic(),
                 )
 
-        if pending is not None:
-            evaluator.finish(pending, actors)
-            pending = None
+        while in_flight:
+            evaluator.finish(in_flight.popleft(), actors)
         if prefetcher is not None:
             prefetcher.stop()
             prefetcher = None
@@ -574,7 +668,7 @@ def run_jax_tpu_loop(args, cfg, state, store, started, stop, engine, threads):
             actors.close()
             actors = None
         trainer.poll(wait=True)
-        trainer.save()
+        trainer.save(lock=replay_lock)
         trainer.poll(wait=True)
         if is_drive:
             n_saved = store.remote.sync_xla_cache_to_drive(cache_dir)
@@ -585,9 +679,9 @@ def run_jax_tpu_loop(args, cfg, state, store, started, stop, engine, threads):
             flush=True,
         )
     finally:
-        if pending is not None and actors is not None:
+        while in_flight and actors is not None:
             try:
-                evaluator.finish(pending, actors)
+                evaluator.finish(in_flight.popleft(), actors)
             except Exception:
                 pass
         if prefetcher is not None:
@@ -604,6 +698,7 @@ def main():
     # Spawned actors only import NumPy and chess; each uses one CPU thread.
     for var in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
         os.environ[var] = "1"
+    os.environ.setdefault("OMP_WAIT_POLICY", "PASSIVE")
     # Prevent PyTorch 2.5+ from autoloading torch_tpu (PrivateUse1) during CPU checkpoint I/O
     # or parity checks, which otherwise competes with JAX / torch_xla for libtpu.so.
     os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = "0"
@@ -627,7 +722,13 @@ def main():
         raise FileNotFoundError(
             "Fortran engine requested but bin/libbb_chess.so was not found; run ./build.sh"
         )
-    threads = args.threads or host_limits()[0]
+    if args.threads is not None:
+        threads = args.threads
+    elif backend == "jax":
+        # Reserve 3 vCPUs for main Python dispatch, JAX PJRT DMA, and BatchPrefetcher.
+        threads = max(1, host_limits()[0] - 3)
+    else:
+        threads = host_limits()[0]
 
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):

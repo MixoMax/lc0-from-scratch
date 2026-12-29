@@ -1,6 +1,7 @@
 """Uniform ring buffer, with immutable incremental shards for persistence."""
 
 import io
+import zipfile
 
 import numpy as np
 
@@ -57,32 +58,45 @@ class Replay:
         n = len(states)
         if n == 0:
             return
+        cap = self.capacity
         end = self.total + n
-        take = min(n, self.capacity)
-        idx = np.arange(end - take, end) % self.capacity
+        take = min(n, cap)
+        start = (end - take) % cap
         width = actions.shape[1]
+        st_tail = states[-take:]
+        ac_tail = actions[-take:]
+        vi_tail = visits[-take:]
         wdl_tail = wdl[-take:]
-        self.states[idx] = states[-take:]
-        self.actions[idx, :width] = actions[-take:]
-        self.actions[idx, width:] = N_ACTIONS
-        self.visits[idx, :width] = visits[-take:]
-        self.visits[idx, width:] = 0
-        self.wdl[idx] = wdl_tail
-        self.width[idx] = width
-        if q_root is None:
-            self.q_root[idx] = (wdl_tail[:, 0] - wdl_tail[:, 2]).astype(np.float32)
+        qr_tail = (
+            (wdl_tail[:, 0] - wdl_tail[:, 2]).astype(np.float32)
+            if q_root is None
+            else q_root[-take:]
+        )
+        ml_tail = None if moves_left is None else moves_left[-take:]
+        fl_tail = None if flags is None else flags[-take:]
+
+        if start + take <= cap:
+            spans = ((slice(start, start + take), slice(0, take)),)
         else:
-            self.q_root[idx] = q_root[-take:]
-        if moves_left is None:
-            self.moves_left[idx] = 0
-        else:
-            self.moves_left[idx] = moves_left[-take:]
-        if flags is None:
-            self.flags[idx] = 1
-        else:
-            self.flags[idx] = flags[-take:]
+            first = cap - start
+            spans = ((slice(start, cap), slice(0, first)), (slice(0, take - first), slice(first, take)))
+
+        for dst, src in spans:
+            self.states[dst] = st_tail[src]
+            self.actions[dst, :width] = ac_tail[src]
+            if width < MAX_LEGAL:
+                self.actions[dst, width:] = N_ACTIONS
+            self.visits[dst, :width] = vi_tail[src]
+            if width < MAX_LEGAL:
+                self.visits[dst, width:] = 0
+            self.wdl[dst] = wdl_tail[src]
+            self.width[dst] = width
+            self.q_root[dst] = qr_tail[src]
+            self.moves_left[dst] = 0 if ml_tail is None else ml_tail[src]
+            self.flags[dst] = 1 if fl_tail is None else fl_tail[src]
+
         self.total = end
-        self.size = min(self.capacity, self.size + n)
+        self.size = min(cap, self.size + n)
 
     def read(self, idx):
         width = int(self.width[idx].max())
@@ -170,5 +184,9 @@ def encode_shard(arrays):
         keys = LEGACY_KEYS
     else:
         raise ValueError(f"expected 4 or 7 replay arrays, got {len(arrays)}")
-    np.savez_compressed(buf, **dict(zip(keys, arrays)))
+    # Standard .npz format with fast deflate level 1 (3-5x less CPU/GIL overhead than default 6).
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=1) as zf:
+        for key, arr in zip(keys, arrays):
+            with zf.open(f"{key}.npy", "w", force_zip64=True) as fh:
+                np.lib.format.write_array(fh, np.asanyarray(arr), allow_pickle=False)
     return buf.getvalue()

@@ -25,6 +25,17 @@ INPUT_SCALE[47:52] = 1.0 / 8.0
 
 _POLICY_HEAD_NAMES = ("qk", "promo_from", "promo_to", "soft_qk", "soft_promo_from", "soft_promo_to")
 _DENSE_NAMES = ("val_fc1", "val_fc2", "mlh_fc")
+INFER_MODES = ("bf16", "winograd", "int8", "winograd-int8")
+
+_WINO_G = np.array(
+    [
+        [1.0, 0.0, 0.0],
+        [0.5, 0.5, 0.5],
+        [0.5, -0.5, 0.5],
+        [0.0, 0.0, 1.0],
+    ],
+    dtype=np.float32,
+)
 
 
 def resolve_v2_dims(width=256, blocks=12, key_size=None, se_channels=None):
@@ -112,8 +123,11 @@ def init_v2_params(width=256, blocks=12, key_size=None, se_channels=None, seed=1
     }
 
 
-def forward_v2(params, x_nhwc_int8, compute_dtype=None, return_aux=False):
+def forward_v2(params, x_in, compute_dtype=None, return_aux=False):
     """Pure-JAX forward pass for ChessNetV2 using native NHWC/HWIO TPU convolutions.
+
+    ``x_in`` may be either packed ``(B, 332)`` uint8 states (unpacked on-device)
+    or ``(B, 8, 8, 64)`` int8 NHWC tensors.
 
     Returns ``(policy, wdl_logits)`` when ``return_aux=False`` or
     ``(policy, wdl_logits, soft_policy, mlh)`` when ``return_aux=True``.
@@ -127,6 +141,7 @@ def forward_v2(params, x_nhwc_int8, compute_dtype=None, return_aux=False):
     pair_idx = jnp.asarray(PAIR_IDX, dtype=jnp.int32)
     promo_from_idx = jnp.asarray(PROMO_FROM_IDX, dtype=jnp.int32)
     promo_to_idx = jnp.asarray(PROMO_TO_IDX, dtype=jnp.int32)
+    x_nhwc_int8 = unpack_packed_to_nhwc_jax(x_in) if x_in.ndim == 2 else x_in
 
     def conv(x, w, b=None, padding="SAME"):
         y = lax.conv_general_dilated(
@@ -142,8 +157,8 @@ def forward_v2(params, x_nhwc_int8, compute_dtype=None, return_aux=False):
 
     def rmsnorm(x, p, eps=1e-6):
         x_f = x.astype(jnp.float32)
-        rms = jnp.sqrt(jnp.mean(jnp.square(x_f), axis=-1, keepdims=True) + eps)
-        out = (x_f / rms) * p["gamma"].astype(jnp.float32) + p["beta"].astype(jnp.float32)
+        inv_rms = lax.rsqrt(jnp.mean(jnp.square(x_f), axis=-1, keepdims=True) + eps)
+        out = (x_f * inv_rms) * p["gamma"].astype(jnp.float32) + p["beta"].astype(jnp.float32)
         return out.astype(x.dtype)
 
     def se_block(x, p):
@@ -160,9 +175,11 @@ def forward_v2(params, x_nhwc_int8, compute_dtype=None, return_aux=False):
         qk_out = conv(h, qk_p["w"], qk_p["b"], padding="VALID")
         key_size = qk_out.shape[-1] // 2
         scale = key_size**-0.5
-        q, k = jnp.split(qk_out.reshape(b, 64, 2 * key_size).astype(jnp.float32), 2, axis=-1)
+        q, k = jnp.split(qk_out.reshape(b, 64, 2 * key_size).astype(dtype), 2, axis=-1)
         # TPU major-axis gather: transpose so the 4096/256/1880 index axis is axis 0.
-        logits_4096 = jnp.matmul(q, jnp.swapaxes(k, -1, -2)).reshape(b, 4096)
+        logits_4096 = jnp.matmul(
+            q, jnp.swapaxes(k, -1, -2), preferred_element_type=jnp.float32
+        ).reshape(b, 4096)
         logits_t = jnp.transpose(logits_4096, (1, 0))
         pairs_t = jnp.take(logits_t, pair_idx, axis=0) * scale
 
@@ -210,6 +227,340 @@ def forward_v2(params, x_nhwc_int8, compute_dtype=None, return_aux=False):
     ).astype(jnp.float32)
     mlh = jax.nn.softplus(mlh_raw).squeeze(-1)
     return policy, wdl, soft_policy, mlh
+
+
+def prepare_v2_infer_params(params, compute_dtype=None, mode="winograd-int8"):
+    """Pre-cast, fold INPUT_SCALE, fuse 1x1 heads, and optionally Winograd/INT8-quantize tower weights.
+
+    Leaves training checkpoints and parameters completely untouched; the returned dict
+    is strictly for ``forward_v2_infer``.
+    """
+    if mode not in INFER_MODES:
+        raise ValueError(f"unknown infer mode {mode!r}; expected one of {INFER_MODES}")
+
+    import jax.numpy as jnp
+    from jax import lax
+
+    dtype = jnp.bfloat16 if compute_dtype is None else compute_dtype
+    input_scale = jnp.asarray(INPUT_SCALE, dtype=jnp.float32)[None, None, :, None]
+    wino_g = jnp.asarray(_WINO_G, dtype=jnp.float32)
+
+    stem_w = (params["stem"]["w"].astype(jnp.float32) * input_scale).astype(dtype)
+    stem_b = params["stem"]["b"].astype(dtype)
+
+    def prep_conv(cp):
+        w_f32 = cp["w"].astype(jnp.float32)
+        b_f32 = cp["b"].astype(jnp.float32)
+        if mode == "bf16":
+            return {"w": w_f32.astype(dtype), "b": b_f32.astype(dtype)}
+        if mode == "winograd":
+            c_in, c_out = w_f32.shape[2], w_f32.shape[3]
+            u = jnp.einsum("ik,klcd,jl->ijcd", wino_g, w_f32, wino_g).reshape(16, c_in, c_out)
+            return {"u": u.astype(dtype), "b": b_f32.astype(dtype)}
+        if mode == "int8":
+            c_in = w_f32.shape[2]
+            sw = jnp.maximum(jnp.max(jnp.abs(w_f32), axis=(0, 1, 2), keepdims=True), 1e-8) / 127.0
+            wq = jnp.clip(jnp.round(w_f32 / sw), -127.0, 127.0).astype(jnp.int8)
+            ones = jnp.ones((1, 8, 8, c_in), dtype=jnp.float32)
+            zp_corr = 128.0 * lax.conv_general_dilated(
+                ones,
+                wq.astype(jnp.float32),
+                window_strides=(1, 1),
+                padding="SAME",
+                dimension_numbers=("NHWC", "HWIO", "NHWC"),
+            )
+            return {
+                "wq": wq,
+                "sw": sw.astype(jnp.float32),
+                "zp_corr": zp_corr.astype(jnp.float32),
+                "b": b_f32,
+            }
+        # winograd-int8: per-tile-position & per-output-channel symmetric INT8 quantization
+        c_in, c_out = w_f32.shape[2], w_f32.shape[3]
+        u = jnp.einsum("ik,klcd,jl->ijcd", wino_g, w_f32, wino_g).reshape(16, c_in, c_out)
+        sw = jnp.maximum(jnp.max(jnp.abs(u), axis=1, keepdims=True), 1e-8) / 127.0
+        uq = jnp.clip(jnp.round(u / sw), -127.0, 127.0).astype(jnp.int8)
+        return {"uq": uq, "sw": sw.astype(jnp.float32), "b": b_f32.astype(dtype)}
+
+    def prep_norm(np_p):
+        return {
+            "gamma": np_p["gamma"].astype(jnp.float32),
+            "beta": np_p["beta"].astype(jnp.float32),
+        }
+
+    tower = []
+    for blk in params["tower"]:
+        tower.append(
+            {
+                "norm1": prep_norm(blk["norm1"]),
+                "conv1": prep_conv(blk["conv1"]),
+                "norm2": prep_norm(blk["norm2"]),
+                "conv2": prep_conv(blk["conv2"]),
+                "se": {
+                    "fc1_w": blk["se"]["fc1_w"].astype(dtype),
+                    "fc1_b": blk["se"]["fc1_b"].astype(dtype),
+                    "fc2_w": blk["se"]["fc2_w"].astype(dtype),
+                    "fc2_b": blk["se"]["fc2_b"].astype(dtype),
+                },
+            }
+        )
+
+    # Fuse the four inference 1x1 head convs into one dense matmul: C -> (2K + 4 + 4 + 8)
+    qk_w = params["qk"]["w"][0, 0].astype(jnp.float32)
+    pf_w = params["promo_from"]["w"][0, 0].astype(jnp.float32)
+    pt_w = params["promo_to"]["w"][0, 0].astype(jnp.float32)
+    vc_w = params["val_conv"]["w"][0, 0].astype(jnp.float32)
+    heads_w = jnp.concatenate((qk_w, pf_w, pt_w, vc_w), axis=1).astype(dtype)
+    heads_b = jnp.concatenate(
+        (
+            params["qk"]["b"].astype(jnp.float32),
+            params["promo_from"]["b"].astype(jnp.float32),
+            params["promo_to"]["b"].astype(jnp.float32),
+            jnp.zeros((8,), dtype=jnp.float32),
+        ),
+        axis=0,
+    ).astype(dtype)
+    key_size = int(qk_w.shape[1] // 2)
+
+    return {
+        "stem": {"w": stem_w, "b": stem_b},
+        "tower": tower,
+        "final_norm": prep_norm(params["final_norm"]),
+        "heads": {"w": heads_w, "b": heads_b, "key_size": key_size},
+        "val_norm": prep_norm(params["val_norm"]),
+        "val_fc1": {
+            "w": params["val_fc1"]["w"].astype(dtype),
+            "b": params["val_fc1"]["b"].astype(dtype),
+        },
+        "val_fc2": {
+            "w": params["val_fc2"]["w"].astype(dtype),
+            "b": params["val_fc2"]["b"].astype(dtype),
+        },
+    }
+
+
+def forward_v2_infer(
+    infer_params,
+    x_in,
+    legal_ids=None,
+    compute_dtype=None,
+    mode="winograd-int8",
+    chunk_size=256,
+):
+    """High-throughput TPU v5e-1 inference pass for ChessNetV2.
+
+    Supports pre-packed ``(B, 332)`` uint8 states (unpacked on TPU) or
+    ``(B, 8, 8, 64)`` int8 NHWC inputs. When ``legal_ids`` is provided,
+    returns ``(B, W + 1)`` float32 containing softmaxed legal priors and W-L value.
+    When ``legal_ids`` is ``None``, returns ``(policy_logits, wdl_logits)``.
+    """
+    if mode not in INFER_MODES:
+        raise ValueError(f"unknown infer mode {mode!r}; expected one of {INFER_MODES}")
+
+    import jax
+    import jax.numpy as jnp
+    from jax import lax
+
+    dtype = jnp.bfloat16 if compute_dtype is None else compute_dtype
+    pair_idx = jnp.asarray(PAIR_IDX, dtype=jnp.int32)
+    promo_from_idx = jnp.asarray(PROMO_FROM_IDX, dtype=jnp.int32)
+    promo_to_idx = jnp.asarray(PROMO_TO_IDX, dtype=jnp.int32)
+    key_size = int(infer_params["heads"]["key_size"])
+    scale = key_size**-0.5
+
+    def rmsnorm(x, p, eps=1e-6):
+        x_f = x.astype(jnp.float32)
+        inv_rms = lax.rsqrt(jnp.mean(jnp.square(x_f), axis=-1, keepdims=True) + eps)
+        out = (x_f * inv_rms) * p["gamma"] + p["beta"]
+        return out.astype(x.dtype)
+
+    def se_block(x, p):
+        mean = jnp.mean(x, axis=(1, 2))
+        mx = jnp.max(x, axis=(1, 2))
+        g = jnp.concatenate((mean, mx), axis=-1)
+        h_se = jax.nn.relu(g @ p["fc1_w"] + p["fc1_b"])
+        sb = h_se @ p["fc2_w"] + p["fc2_b"]
+        s, b_se = jnp.split(sb, 2, axis=-1)
+        return x * jax.nn.sigmoid(s[:, None, None, :]) + b_se[:, None, None, :]
+
+    def wino2x2_conv(x, cp, use_int8):
+        # Unrolled Winograd F(2x2, 3x3) butterfly: zero dense 4x4 transform matmuls.
+        b_sz = x.shape[0]
+        c_in = x.shape[3]
+        xp = jnp.pad(x.astype(jnp.float32), ((0, 0), (1, 1), (1, 1), (0, 0)))
+
+        r0 = xp[:, 0:8:2, :, :]
+        r1 = xp[:, 1:9:2, :, :]
+        r2 = xp[:, 2:10:2, :, :]
+        r3 = xp[:, 3:11:2, :, :]
+
+        t_rows = (r0 - r2, r1 + r2, r2 - r1, r1 - r3)
+        v_list = []
+        for tr in t_rows:
+            c0 = tr[:, :, 0:8:2, :]
+            c1 = tr[:, :, 1:9:2, :]
+            c2 = tr[:, :, 2:10:2, :]
+            c3 = tr[:, :, 3:11:2, :]
+            v_list.append((c0 - c2).reshape(b_sz * 16, c_in))
+            v_list.append((c1 + c2).reshape(b_sz * 16, c_in))
+            v_list.append((c2 - c1).reshape(b_sz * 16, c_in))
+            v_list.append((c1 - c3).reshape(b_sz * 16, c_in))
+        v = jnp.stack(v_list, axis=0)  # (16, b*16, C_in)
+
+        if use_int8:
+            sa = jnp.maximum(jnp.max(jnp.abs(v), axis=-1, keepdims=True), 1e-8) / 127.0
+            vq = jnp.clip(jnp.round(v / sa), -127.0, 127.0).astype(jnp.int8)
+            m_q = lax.dot_general(
+                vq,
+                cp["uq"],
+                dimension_numbers=(((2,), (1,)), ((0,), (0,))),
+                preferred_element_type=jnp.int32,
+            )
+            m = m_q.astype(jnp.float32) * (sa * cp["sw"])
+        else:
+            m = lax.dot_general(
+                v.astype(dtype),
+                cp["u"],
+                dimension_numbers=(((2,), (1,)), ((0,), (0,))),
+                preferred_element_type=jnp.float32,
+            )
+
+        c_out = m.shape[2]
+        m = m.reshape(4, 4, b_sz, 4, 4, c_out)
+        s0 = m[0] + m[1] + m[2]
+        s1 = m[1] - m[2] - m[3]
+        y00 = s0[0] + s0[1] + s0[2]
+        y01 = s0[1] - s0[2] - s0[3]
+        y10 = s1[0] + s1[1] + s1[2]
+        y11 = s1[1] - s1[2] - s1[3]
+        row_even = jnp.stack((y00, y01), axis=3).reshape(b_sz, 4, 8, c_out)
+        row_odd = jnp.stack((y10, y11), axis=3).reshape(b_sz, 4, 8, c_out)
+        y = jnp.stack((row_even, row_odd), axis=2).reshape(b_sz, 8, 8, c_out)
+        return y.astype(dtype) + cp["b"]
+
+    def int8_direct_conv(x, cp):
+        # Asymmetric full-8-bit quantization exploiting ReLU non-negativity (x >= 0).
+        r_f = x.astype(jnp.float32)
+        sa = jnp.maximum(jnp.max(r_f, axis=(1, 2, 3), keepdims=True), 1e-8) / 255.0
+        rq = (jnp.clip(jnp.round(r_f / sa), 0.0, 255.0) - 128.0).astype(jnp.int8)
+        y_q = lax.conv_general_dilated(
+            rq,
+            cp["wq"],
+            window_strides=(1, 1),
+            padding="SAME",
+            dimension_numbers=("NHWC", "HWIO", "NHWC"),
+            preferred_element_type=jnp.int32,
+        )
+        y = (y_q.astype(jnp.float32) + cp["zp_corr"]) * (sa * cp["sw"]) + cp["b"]
+        return y.astype(dtype)
+
+    def tower_conv(x, cp):
+        if mode == "bf16":
+            y = lax.conv_general_dilated(
+                x,
+                cp["w"],
+                window_strides=(1, 1),
+                padding="SAME",
+                dimension_numbers=("NHWC", "HWIO", "NHWC"),
+            )
+            return y + cp["b"]
+        if mode == "winograd":
+            return wino2x2_conv(x, cp, use_int8=False)
+        if mode == "int8":
+            return int8_direct_conv(x, cp)
+        return wino2x2_conv(x, cp, use_int8=True)
+
+    def _forward_chunk(x_c, ids_c=None):
+        x_nhwc = unpack_packed_to_nhwc_jax(x_c) if x_c.ndim == 2 else x_c
+        x = x_nhwc.astype(dtype)
+        # INPUT_SCALE is already folded into stem.w.
+        h = (
+            lax.conv_general_dilated(
+                x,
+                infer_params["stem"]["w"],
+                window_strides=(1, 1),
+                padding="SAME",
+                dimension_numbers=("NHWC", "HWIO", "NHWC"),
+            )
+            + infer_params["stem"]["b"]
+        )
+        for blk in infer_params["tower"]:
+            r = jax.nn.relu(rmsnorm(h, blk["norm1"]))
+            r = tower_conv(r, blk["conv1"])
+            r = jax.nn.relu(rmsnorm(r, blk["norm2"]))
+            r = tower_conv(r, blk["conv2"])
+            r = se_block(r, blk["se"])
+            h = h + r
+        h = jax.nn.relu(rmsnorm(h, infer_params["final_norm"]))
+
+        b_sz = h.shape[0]
+        c_dim = h.shape[3]
+        fused = h.reshape(b_sz, 64, c_dim) @ infer_params["heads"]["w"] + infer_params["heads"]["b"]
+        qk_flat, pf_flat, pt_flat, vc_flat = jnp.split(
+            fused, (2 * key_size, 2 * key_size + 4, 2 * key_size + 8), axis=-1
+        )
+        q, k = jnp.split(qk_flat.astype(dtype), 2, axis=-1)
+        logits_4096 = jnp.matmul(
+            q, jnp.swapaxes(k, -1, -2), preferred_element_type=jnp.float32
+        ).reshape(b_sz, 4096)
+        logits_t = jnp.transpose(logits_4096, (1, 0))
+        pairs_t = jnp.take(logits_t, pair_idx, axis=0) * scale
+
+        pf_nhwc = pf_flat.reshape(b_sz, 8, 8, 4).astype(jnp.float32)
+        pt_nhwc = pt_flat.reshape(b_sz, 8, 8, 4).astype(jnp.float32)
+        pf_t = jnp.transpose(pf_nhwc, (3, 1, 2, 0)).reshape(256, b_sz)
+        pt_t = jnp.transpose(pt_nhwc, (3, 1, 2, 0)).reshape(256, b_sz)
+        promo_off_t = jnp.take(pf_t, promo_from_idx, axis=0) + jnp.take(pt_t, promo_to_idx, axis=0)
+        policy_t = jnp.concatenate((pairs_t[:-88], pairs_t[-88:] + promo_off_t), axis=0)
+
+        vh_nhwc = jax.nn.relu(rmsnorm(vc_flat.reshape(b_sz, 8, 8, 8), infer_params["val_norm"]))
+        vh = jnp.transpose(vh_nhwc, (0, 3, 1, 2)).reshape(b_sz, 512)
+        vh = jax.nn.relu(vh @ infer_params["val_fc1"]["w"] + infer_params["val_fc1"]["b"])
+        wdl = (vh @ infer_params["val_fc2"]["w"] + infer_params["val_fc2"]["b"]).astype(jnp.float32)
+
+        if ids_c is None:
+            return jnp.transpose(policy_t, (1, 0)), wdl
+
+        ids_i32 = ids_c.astype(jnp.int32)
+        clamped = jnp.minimum(ids_i32, N_ACTIONS - 1)
+        # TPU major-axis gather directly on policy_t (1880, B) avoids extra transpose.
+        gathered = jnp.take_along_axis(policy_t, jnp.transpose(clamped, (1, 0)), axis=0)
+        gathered = jnp.transpose(gathered, (1, 0))
+        masked = jnp.where(ids_i32 == N_ACTIONS, -1e9, gathered)
+        probs = jax.nn.softmax(masked, axis=1)
+        wdl_p = jax.nn.softmax(wdl, axis=1)
+        value = (wdl_p[:, 0] - wdl_p[:, 2])[:, None]
+        return jnp.concatenate((probs, value), axis=1)
+
+    total_b = int(x_in.shape[0])
+    if (
+        mode in ("winograd", "winograd-int8")
+        and chunk_size > 0
+        and total_b >= 2 * chunk_size
+        and total_b % chunk_size == 0
+    ):
+        n_chunks = total_b // chunk_size
+        x_chunks = x_in.reshape((n_chunks, chunk_size) + x_in.shape[1:])
+        if legal_ids is None:
+
+            def scan_fn(_, xc):
+                return None, _forward_chunk(xc, None)
+
+            _, (pol_c, wdl_c) = lax.scan(scan_fn, None, x_chunks)
+            return pol_c.reshape((total_b,) + pol_c.shape[2:]), wdl_c.reshape(
+                (total_b,) + wdl_c.shape[2:]
+            )
+
+        id_chunks = legal_ids.reshape((n_chunks, chunk_size) + legal_ids.shape[1:])
+
+        def scan_fn_ids(_, pair):
+            xc, ic = pair
+            return None, _forward_chunk(xc, ic)
+
+        _, out_c = lax.scan(scan_fn_ids, None, (x_chunks, id_chunks))
+        return out_c.reshape((total_b,) + out_c.shape[2:])
+
+    return _forward_chunk(x_in, legal_ids)
 
 
 def unpack_packed_to_nhwc_np(packed_u8):

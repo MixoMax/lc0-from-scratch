@@ -56,8 +56,8 @@ def mount_google_drive(mount_point="/content/drive"):
     return mydrive
 
 
-def _copy_chunked_fsync(src_path, dst_path, chunk_size=COPY_CHUNK):
-    """Copy src_path to dst_path in chunk_size blocks with flush + fsync; return (size, sha256)."""
+def _copy_chunked_fsync(src_path, dst_path, chunk_size=COPY_CHUNK, fsync=True):
+    """Copy src_path to dst_path in chunk_size blocks with optional flush + fsync; return (size, sha256)."""
     src = Path(src_path)
     dst = Path(dst_path)
     h = hashlib.sha256()
@@ -67,8 +67,9 @@ def _copy_chunked_fsync(src_path, dst_path, chunk_size=COPY_CHUNK):
             fdst.write(block)
             h.update(block)
             written += len(block)
-        fdst.flush()
-        os.fsync(fdst.fileno())
+        if fsync:
+            fdst.flush()
+            os.fsync(fdst.fileno())
     return written, h.hexdigest()
 
 
@@ -250,7 +251,7 @@ class GoogleDriveRemote:
         tmp = Path(dest).with_suffix(".download")
         try:
             src_size = src.stat().st_size
-            written, digest = _copy_chunked_fsync(src, tmp)
+            written, digest = _copy_chunked_fsync(src, tmp, fsync=False)
             if written != src_size:
                 raise OSError(f"size mismatch downloading Drive shard {sha}")
             if digest != want:
@@ -473,6 +474,7 @@ class Store:
         if data.get("format") not in (1, 2):
             raise ValueError(f"unsupported checkpoint format: {data.get('format')}")
         self.refs, self.saved = data["replay"], data["rows"]
+        missing = []
         for lo, hi, sha in self.refs:
             if not re.fullmatch(r"[0-9a-f]{64}", sha) or not (0 <= lo < hi <= self.saved):
                 raise ValueError("invalid replay reference")
@@ -481,10 +483,22 @@ class Store:
                 continue
             if not self.remote:
                 raise OSError(f"missing/corrupt local shard {sha}")
-            if isinstance(self.remote, GoogleDriveRemote):
-                self.remote.download_object(sha, p, expected=sha)
+            missing.append((sha, p))
+        if missing:
+            is_drive = isinstance(self.remote, GoogleDriveRemote)
+
+            def _fetch(item):
+                sha, p = item
+                if is_drive:
+                    self.remote.download_object(sha, p, expected=sha)
+                else:
+                    self.remote.download("objects/" + sha, p, expected=sha)
+
+            if len(missing) > 1:
+                with ThreadPoolExecutor(max_workers=min(8, len(missing))) as pool:
+                    list(pool.map(_fetch, missing))
             else:
-                self.remote.download("objects/" + sha, p, expected=sha)
+                _fetch(missing[0])
         return data
 
     def poll(self, wait=False):
@@ -498,12 +512,13 @@ class Store:
         self.job = None
         return True
 
-    def submit(self, state, replay):
+    def submit(self, state, replay, already_frozen=False):
         if not self.poll():
             return False
         chunks = replay.freeze(self.saved)
         refs = [r for r in self.refs if r[1] > replay.total - len(replay)]
-        self.job = self.pool.submit(self._write, freeze_tensors(state), refs, chunks, self.parent)
+        payload = state if already_frozen else freeze_tensors(state)
+        self.job = self.pool.submit(self._write, payload, refs, chunks, self.parent)
         return True
 
     def _write(self, state, refs, chunks, parent):

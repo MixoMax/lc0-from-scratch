@@ -16,14 +16,17 @@ from typing import NamedTuple
 
 import numpy as np
 
-from encoding import MAX_LEGAL, N_ACTIONS
+from encoding import MAX_LEGAL, N_ACTIONS, STATE_BYTES
 from network_jax import (
+    INFER_MODES,
     count_params,
     estimate_flops_per_pos,
     forward_v2,
+    forward_v2_infer,
     fwd_flops_per_pos,
     init_v2_params,
     jax_params_to_torch_state_dict,
+    prepare_v2_infer_params,
     torch_state_dict_to_jax_params,
     unpack_packed_to_nhwc_np,
 )
@@ -179,7 +182,7 @@ def loss_fn(params, batch, cfg, compute_dtype):
     return total, (pol_loss, soft_pol_loss, val_loss, mlh_loss)
 
 
-def make_train_k_steps_fn(cfg, compute_dtype, k_steps):
+def make_train_k_steps_fn(cfg, compute_dtype, k_steps, donate_batch=True):
     """Build a JIT-compiled k-step loop with buffer donation, AdamW, EMA, and finite guard."""
     import jax
     import jax.numpy as jnp
@@ -198,8 +201,9 @@ def make_train_k_steps_fn(cfg, compute_dtype, k_steps):
     val_and_grad = jax.value_and_grad(
         lambda p, b: loss_fn(p, b, cfg, compute_dtype), has_aux=True
     )
+    donate = (0, 1) if donate_batch else (0,)
 
-    @functools.partial(jax.jit, donate_argnums=(0,))
+    @functools.partial(jax.jit, donate_argnums=donate)
     def train_k_steps(state, super_batch):
         zero = jnp.zeros((), dtype=jnp.float32)
         init_metrics = {
@@ -290,6 +294,7 @@ def make_train_k_steps_fn(cfg, compute_dtype, k_steps):
             "grad_norm": total_metrics["grad_norm"] / valid_count,
             "lr": total_metrics["lr"],
             "skipped": total_metrics["skipped"],
+            "step": final_state.step.astype(jnp.float32),
         }
         return final_state, mean_metrics
 
@@ -381,25 +386,34 @@ class JAXTrainer:
             self.capped += int(was_capped)
 
     def train_k_steps(self, super_batch):
-        sb_dev = self._tree_util.tree_map(
-            lambda a: self._jax.device_put(np.ascontiguousarray(a), self.device), super_batch
-        )
+        leaves = self._tree_util.tree_leaves(super_batch)
+        if leaves and all(isinstance(a, self._jax.Array) for a in leaves):
+            sb_dev = super_batch
+        else:
+            sb_dev = self._tree_util.tree_map(
+                lambda a: self._jax.device_put(np.ascontiguousarray(a), self.device), super_batch
+            )
         self.state, metrics_dev = self._train_fn(self.state, sb_dev)
         metrics_np = self._jax.device_get(metrics_dev)
         metrics = {k: float(v) for k, v in metrics_np.items()}
         skipped = int(round(metrics["skipped"]))
         advanced = max(0, self.k_steps - skipped)
-        self.step = int(self._jax.device_get(self.state.step))
+        self.step = int(round(metrics.pop("step", self.step + advanced)))
         self.credit -= advanced * self.cfg["batch"]
         metrics["advanced"] = advanced
         return metrics
 
-    def snapshot_state(self):
+    def snapshot_state(self, lock=None):
         params_np = self._jax.device_get(self.state.params)
         ema_np = self._jax.device_get(self.state.ema_params)
         m_np = self._jax.device_get(self.state.m)
         v_np = self._jax.device_get(self.state.v)
         step_val = int(self._jax.device_get(self.state.step))
+        if lock is not None:
+            with lock:
+                rng_state = self.rng.bit_generator.state
+        else:
+            rng_state = self.rng.bit_generator.state
         return {
             "format": 2,
             "config": dict(self.cfg),
@@ -412,7 +426,7 @@ class JAXTrainer:
             "games": self.completed,
             "capped": self.capped,
             "credit": self.credit,
-            "numpy_rng": self.rng.bit_generator.state,
+            "numpy_rng": rng_state,
         }
 
     def load_snapshot(self, state):
@@ -454,21 +468,21 @@ class JAXTrainer:
     def poll(self, wait=False):
         return self.store.poll(wait=wait) if self.store is not None else True
 
-    def maybe_save(self, now, checkpoint_minutes):
+    def maybe_save(self, now, checkpoint_minutes, lock=None):
         if self.store is None:
             return False
         if self.last_save is None:
             self.last_save = now
         if now - self.last_save >= checkpoint_minutes * 60 and self.store.job is None:
-            self.save()
+            self.save(lock=lock)
             self.last_save = now
             return True
         return False
 
-    def save(self):
+    def save(self, lock=None):
         if self.store is None:
             return False
-        return self.store.submit(self.snapshot_state(), self.replay)
+        return self.store.submit(self.snapshot_state(lock=lock), self.replay, already_frozen=True)
 
     def close(self):
         if self.store is not None:
@@ -478,73 +492,146 @@ class JAXTrainer:
 class JAXEvaluator:
     """Async ping-pong fixed-shape JIT leaf evaluator for TPU v5e-1 / v6e-1."""
 
-    def __init__(self, params, compute_dtype, cap):
+    def __init__(
+        self,
+        params,
+        compute_dtype,
+        cap,
+        infer_mode="auto",
+        device=None,
+        packed_input=True,
+        width_buckets=(64, 128, 256),
+    ):
         import jax
         import jax.numpy as jnp
         from jax import tree_util
 
+        self._jax = jax
         self._tree_util = tree_util
         self._jnp = jnp
-        self.params = tree_util.tree_map(lambda a: jnp.array(a, copy=True), params)
+        self.device = device
         self.compute_dtype = compute_dtype
         self.cap = int(cap)
-        self._s = np.empty((self.cap, 8, 8, 64), dtype=np.int8)
-        self._a = np.full((self.cap, MAX_LEGAL), N_ACTIONS, dtype=np.int32)
-        self.total_legal = 0
+        self.packed_input = bool(packed_input)
+        self.width_buckets = tuple(sorted(set(int(w) for w in width_buckets)))
+        if self.width_buckets[-1] != MAX_LEGAL:
+            self.width_buckets = self.width_buckets + (MAX_LEGAL,)
+
+        if infer_mode == "auto":
+            self.infer_mode = "winograd-int8" if compute_dtype == jnp.bfloat16 else "bf16"
+        elif infer_mode in INFER_MODES:
+            self.infer_mode = infer_mode
+        else:
+            raise ValueError(f"unknown infer_mode {infer_mode!r}; expected 'auto' or {INFER_MODES}")
+
+        mode = self.infer_mode
 
         @jax.jit
-        def infer_fn(p, states_nhwc_int8, legal_ids):
-            policy, wdl_logits = forward_v2(
-                p, states_nhwc_int8, compute_dtype=compute_dtype, return_aux=False
-            )
-            probs = jax.nn.softmax(legal_logits_jax(policy, legal_ids), axis=1)
-            wdl = jax.nn.softmax(wdl_logits.astype(jnp.float32), axis=1)
-            value = (wdl[:, 0] - wdl[:, 2])[:, None]
-            return jnp.concatenate((probs, value), axis=1)
+        def prep_fn(p):
+            return prepare_v2_infer_params(p, compute_dtype=compute_dtype, mode=mode)
 
-        self._infer_fn = infer_fn
+        self._prep_fn = prep_fn
+        self.params = self._prep_fn(params)
 
-    def _prepare_chunk(self, states_nhwc, legal_ids):
-        n = states_nhwc.shape[0]
-        width = legal_ids.shape[1]
-        if states_nhwc.ndim == 2:
-            states_nhwc = unpack_packed_to_nhwc_np(states_nhwc)
-        if n == self.cap and width == MAX_LEGAL and states_nhwc.dtype == np.int8:
-            s_in = np.ascontiguousarray(states_nhwc)
-            a_in = np.ascontiguousarray(legal_ids, dtype=np.int32)
+        if self.packed_input:
+            self._s = np.empty((self.cap, STATE_BYTES), dtype=np.uint8)
         else:
-            self._s[:n] = states_nhwc
-            if n < self.cap:
-                self._s[n:] = self._s[n - 1]
-            self._a[:n, :width] = legal_ids
-            if width < MAX_LEGAL:
-                self._a[:n, width:] = N_ACTIONS
-            if n < self.cap:
-                self._a[n:] = self._a[n - 1]
-            s_in = self._s.copy()
-            a_in = self._a.copy()
-        return s_in, a_in, width
+            self._s = np.empty((self.cap, 8, 8, 64), dtype=np.int8)
+        self._a = np.full((self.cap, MAX_LEGAL), N_ACTIONS, dtype=np.uint16)
+        self.total_legal = 0
 
-    def submit(self, slot_idx, states_nhwc, legal_ids):
+        def _make_infer_fn(w_bucket):
+            @jax.jit
+            def infer_fn(infer_p, states_in, legal_ids_u16):
+                ids_slice = legal_ids_u16 if w_bucket == MAX_LEGAL else legal_ids_u16[:, :w_bucket]
+                return forward_v2_infer(
+                    infer_p,
+                    states_in,
+                    legal_ids=ids_slice,
+                    compute_dtype=compute_dtype,
+                    mode=mode,
+                )
+
+            return infer_fn
+
+        self._infer_fns = {w: _make_infer_fn(w) for w in self.width_buckets}
+        self._infer_fn = self._infer_fns[MAX_LEGAL]
+
+    def _pick_bucket(self, width):
+        for b in self.width_buckets:
+            if width <= b:
+                return b
+        return MAX_LEGAL
+
+    def _prepare_chunk(self, states, legal_ids, widest=None):
+        n = states.shape[0]
+        src_w = legal_ids.shape[1]
+        eff_w = src_w if widest is None else max(1, min(MAX_LEGAL, int(widest)))
+
+        # Zero-copy fast path for slot-owned immutable Fortran buffers.
+        if (
+            n == self.cap
+            and src_w == MAX_LEGAL
+            and legal_ids.dtype == np.uint16
+            and states.flags.c_contiguous
+            and legal_ids.flags.c_contiguous
+            and (
+                (self.packed_input and states.ndim == 2 and states.shape[1] == STATE_BYTES and states.dtype == np.uint8)
+                or (not self.packed_input and states.ndim == 4 and states.dtype == np.int8)
+            )
+        ):
+            return states, legal_ids, eff_w
+
+        if self.packed_input:
+            if states.ndim != 2 or states.shape[1] != STATE_BYTES:
+                raise ValueError(f"packed_input=True expects (N, {STATE_BYTES}) states, got {states.shape}")
+            self._s[:n] = states
+        else:
+            if states.ndim == 2:
+                states = unpack_packed_to_nhwc_np(states)
+            self._s[:n] = states
+        if n < self.cap:
+            self._s[n:] = self._s[n - 1]
+        self._a[:n, :src_w] = legal_ids
+        if src_w < MAX_LEGAL:
+            self._a[:n, src_w:] = N_ACTIONS
+        if n < self.cap:
+            self._a[n:] = self._a[n - 1]
+        return self._s.copy(), self._a.copy(), eff_w
+
+    def submit(self, slot_idx, states, legal_ids, widest=None):
         """Dispatch a slot's leaf batch asynchronously onto the TPU without blocking."""
-        n = states_nhwc.shape[0]
+        n = states.shape[0]
         futures = []
         for base in range(0, n, self.cap):
             end = min(n, base + self.cap)
-            s_in, a_in, width = self._prepare_chunk(states_nhwc[base:end], legal_ids[base:end])
-            fut = self._infer_fn(self.params, s_in, a_in)
-            futures.append((base, end, width, fut))
+            s_in, a_in, eff_w = self._prepare_chunk(
+                states[base:end], legal_ids[base:end], widest=widest
+            )
+            bucket = self._pick_bucket(eff_w)
+            fut = self._infer_fns[bucket](self.params, s_in, a_in)
+            futures.append((base, end, eff_w, bucket, fut))
         return (slot_idx, futures)
+
+    def is_ready(self, pending):
+        """Non-blocking check whether all TPU futures for a pending slot have completed."""
+        if pending is None:
+            return False
+        for _, _, _, _, fut in pending[1]:
+            fn = getattr(fut, "is_ready", None)
+            if fn is None or not fn():
+                return False
+        return True
 
     def finish(self, pending, actors):
         """Block for a submitted TPU future, write results into actor shm, and notify slot."""
         slot_idx, futures = pending
         target = actors.views[slot_idx][2]
-        for base, end, width, fut in futures:
+        for base, end, eff_w, bucket, fut in futures:
             out = np.asarray(fut)
             count = end - base
-            target[base:end, :width] = out[:count, :width]
-            target[base:end, -1] = out[:count, MAX_LEGAL]
+            target[base:end, :eff_w] = out[:count, :eff_w]
+            target[base:end, MAX_LEGAL] = out[:count, bucket]
         if hasattr(actors, "notify_slot"):
             actors.notify_slot(slot_idx)
         else:
@@ -554,6 +641,7 @@ class JAXEvaluator:
         """Synchronous gather/scatter fallback (e.g. for tune_search)."""
         rows_per_slot = actors.views[messages[0][0]][0].shape[0]
         width = max(m[1] for m in messages)
+        bucket = self._pick_bucket(width)
         total = len(messages) * rows_per_slot
         batches = 0
         for base in range(0, total, self.cap):
@@ -567,7 +655,7 @@ class JAXEvaluator:
                 src = slice(start, start + n)
                 dst = slice(at, at + n)
                 xs, ids, _ = actors.views[idx]
-                if xs.ndim == 2:
+                if not self.packed_input and xs.ndim == 2:
                     self._s[dst] = unpack_packed_to_nhwc_np(xs[src])
                 else:
                     self._s[dst] = xs[src]
@@ -579,11 +667,11 @@ class JAXEvaluator:
             if count < self.cap:
                 self._s[count:] = self._s[count - 1]
                 self._a[count:] = self._a[count - 1]
-            out = np.asarray(self._infer_fn(self.params, self._s, self._a))
+            out = np.asarray(self._infer_fns[bucket](self.params, self._s, self._a))
             for idx, src, dst in spans:
                 target = actors.views[idx][2]
                 target[src, :width] = out[dst, :width]
-                target[src, -1] = out[dst, MAX_LEGAL]
+                target[src, MAX_LEGAL] = out[dst, bucket]
                 if src.stop == rows_per_slot:
                     if hasattr(actors, "notify_slot"):
                         actors.notify_slot(idx)
@@ -593,8 +681,8 @@ class JAXEvaluator:
         return batches
 
     def sync_weights(self, ema_params):
-        # Copy so subsequent donated train_k_steps calls cannot invalidate evaluator buffers.
-        self.params = self._tree_util.tree_map(lambda a: self._jnp.array(a, copy=True), ema_params)
+        # Transform/quantize directly on TPU into fresh buffers safe from donated train steps.
+        self.params = self._prep_fn(ema_params)
 
     def reset_stats(self):
         self.total_legal = 0
@@ -604,9 +692,20 @@ class JAXEvaluator:
 
 
 class BatchPrefetcher:
-    """Background daemon thread sampling & unpacking k*batch rows ahead of the TPU."""
+    """Background daemon thread sampling k*batch rows (and optionally staging on TPU)."""
 
-    def __init__(self, replay, rng, batch_size, k_steps, unpack_fn=None, lock=None, min_rows=None):
+    def __init__(
+        self,
+        replay,
+        rng,
+        batch_size,
+        k_steps,
+        unpack_fn=None,
+        lock=None,
+        min_rows=None,
+        device=None,
+        pack_on_tpu=True,
+    ):
         self.replay = replay
         self.rng = rng
         self.batch_size = int(batch_size)
@@ -614,6 +713,8 @@ class BatchPrefetcher:
         self.unpack_fn = unpack_fn or unpack_packed_to_nhwc_np
         self.lock = lock
         self.min_rows = max(1, int(batch_size if min_rows is None else min_rows))
+        self.device = device
+        self.pack_on_tpu = bool(pack_on_tpu)
         self._q = queue.Queue(maxsize=1)
         self._stop = threading.Event()
         self._thread = None
@@ -630,17 +731,34 @@ class BatchPrefetcher:
             states_p, actions, visits, wdl, q_root, moves_left, flags = self.replay.sample_v2(
                 self.rng, total, full_width=True
             )
-        states = self.unpack_fn(states_p)
         k, b = self.k_steps, self.batch_size
-        return {
-            "states": np.ascontiguousarray(states.reshape(k, b, 8, 8, 64), dtype=np.int8),
-            "actions": np.ascontiguousarray(actions.reshape(k, b, -1), dtype=np.int32),
-            "visits": np.ascontiguousarray(visits.reshape(k, b, -1), dtype=np.float32),
-            "wdl": np.ascontiguousarray(wdl.reshape(k, b, 3), dtype=np.float32),
-            "q_root": np.ascontiguousarray(q_root.reshape(k, b), dtype=np.float32),
-            "moves_left": np.ascontiguousarray(moves_left.reshape(k, b), dtype=np.float32),
-            "flags": np.ascontiguousarray(flags.reshape(k, b), dtype=np.uint8),
-        }
+        if self.pack_on_tpu:
+            # 42.97 MiB packed uint8/uint16 vs 192.66 MiB unpacked int8/int32/fp32 (4.5x smaller H2D).
+            batch = {
+                "states": np.ascontiguousarray(states_p.reshape(k, b, STATE_BYTES), dtype=np.uint8),
+                "actions": np.ascontiguousarray(actions.reshape(k, b, -1), dtype=np.uint16),
+                "visits": np.ascontiguousarray(visits.reshape(k, b, -1), dtype=np.uint16),
+                "wdl": np.ascontiguousarray(wdl.reshape(k, b, 3), dtype=np.float32),
+                "q_root": np.ascontiguousarray(q_root.reshape(k, b), dtype=np.float32),
+                "moves_left": np.ascontiguousarray(moves_left.reshape(k, b), dtype=np.uint16),
+                "flags": np.ascontiguousarray(flags.reshape(k, b), dtype=np.uint8),
+            }
+        else:
+            states = self.unpack_fn(states_p)
+            batch = {
+                "states": np.ascontiguousarray(states.reshape(k, b, 8, 8, 64), dtype=np.int8),
+                "actions": np.ascontiguousarray(actions.reshape(k, b, -1), dtype=np.int32),
+                "visits": np.ascontiguousarray(visits.reshape(k, b, -1), dtype=np.float32),
+                "wdl": np.ascontiguousarray(wdl.reshape(k, b, 3), dtype=np.float32),
+                "q_root": np.ascontiguousarray(q_root.reshape(k, b), dtype=np.float32),
+                "moves_left": np.ascontiguousarray(moves_left.reshape(k, b), dtype=np.float32),
+                "flags": np.ascontiguousarray(flags.reshape(k, b), dtype=np.uint8),
+            }
+        if self.device is not None:
+            import jax
+
+            batch = jax.tree_util.tree_map(lambda a: jax.device_put(a, self.device), batch)
+        return batch
 
     def _run(self):
         try:
@@ -728,15 +846,14 @@ def run_tpu_selftest(args, cfg):
         for a, b in zip(jax.tree_util.tree_leaves(params_np), jax.tree_util.tree_leaves(rt_params))
     )
 
-    # Parity check in FP32 on random packed positions.
+    # Parity check in FP32 on random packed positions (testing on-device unpack too).
     rng = np.random.default_rng(0)
     packed = rng.integers(0, 256, size=(8, 332), dtype=np.uint8)
-    nhwc = unpack_packed_to_nhwc_np(packed)
     with torch.inference_mode():
         t_pol, t_wdl, t_soft, t_mlh = torch_net(torch.from_numpy(packed), return_aux=True)
     params_dev_fp32 = jax.device_put(params_np, device)
     j_pol, j_wdl, j_soft, j_mlh = forward_v2(
-        params_dev_fp32, jax.device_put(nhwc, device), compute_dtype=jnp.float32, return_aux=True
+        params_dev_fp32, jax.device_put(packed, device), compute_dtype=jnp.float32, return_aux=True
     )
     parity = {
         "policy": float(np.max(np.abs(t_pol.numpy() - np.asarray(j_pol)))),
@@ -746,26 +863,82 @@ def run_tpu_selftest(args, cfg):
         "bridge_roundtrip": rt_max_diff,
     }
 
-    # Inference benchmark.
+    # Inference benchmarks across all modes (pure device + host round-trip + parity).
     params_dev = jax.device_put(params_np, device)
-    ev = JAXEvaluator(params_dev, compute_dtype, infer_batch)
-    s_inf = rng.integers(-1, 2, size=(infer_batch, 8, 8, 64), dtype=np.int8)
-    a_inf = rng.integers(0, N_ACTIONS, size=(infer_batch, MAX_LEGAL), dtype=np.int32)
-    t0 = time.perf_counter()
-    np.asarray(ev._infer_fn(params_dev, s_inf, a_inf))
-    infer_compile_s = time.perf_counter() - t0
-    times = []
-    for _ in range(10):
-        t = time.perf_counter()
-        np.asarray(ev._infer_fn(params_dev, s_inf, a_inf))
-        times.append(time.perf_counter() - t)
-    infer_ms = 1000.0 * float(np.median(times))
-    infer_pos_s = infer_batch / (infer_ms / 1000.0)
-    infer_tflops = infer_pos_s * fwd_flops_per_pos(width, blocks, key_size, se_channels) / 1e12
+    s_inf_host = rng.integers(0, 256, size=(infer_batch, STATE_BYTES), dtype=np.uint8)
+    a_inf_host = np.full((infer_batch, MAX_LEGAL), N_ACTIONS, dtype=np.uint16)
+    a_inf_host[:, :64] = rng.integers(0, N_ACTIONS, size=(infer_batch, 64), dtype=np.uint16)
+    s_inf_dev = jax.device_put(s_inf_host, device)
+    a_inf_dev = jax.device_put(a_inf_host, device)
+    packed_dev = jax.device_put(packed, device)
+    t_pol_np = t_pol.numpy()
+    t_wdl_p = torch.softmax(t_wdl, dim=1).numpy()
+    t_val_np = t_wdl_p[:, 0] - t_wdl_p[:, 2]
+    fwd_flops = fwd_flops_per_pos(width, blocks, key_size, se_channels)
+
+    mode_results = {}
+    for m in INFER_MODES:
+        infer_p = prepare_v2_infer_params(params_dev, compute_dtype=compute_dtype, mode=m)
+        m_pol, m_wdl = forward_v2_infer(
+            infer_p, packed_dev, legal_ids=None, compute_dtype=compute_dtype, mode=m
+        )
+        m_pol_np = np.asarray(m_pol)
+        m_wdl_np = np.asarray(m_wdl)
+        m_wdl_p = np.exp(m_wdl_np - np.max(m_wdl_np, axis=1, keepdims=True))
+        m_wdl_p /= np.sum(m_wdl_p, axis=1, keepdims=True)
+        m_val_np = m_wdl_p[:, 0] - m_wdl_p[:, 2]
+        pol_err = float(np.max(np.abs(m_pol_np - t_pol_np)))
+        val_mae = float(np.mean(np.abs(m_val_np - t_val_np)))
+
+        ev = JAXEvaluator(
+            params_dev, compute_dtype, infer_batch, infer_mode=m, device=device, packed_input=True
+        )
+        fn64 = ev._infer_fns[64]
+        t0 = time.perf_counter()
+        fn64(ev.params, s_inf_dev, a_inf_dev).block_until_ready()
+        compile_s = time.perf_counter() - t0
+
+        dev_times = []
+        for _ in range(10):
+            t = time.perf_counter()
+            fn64(ev.params, s_inf_dev, a_inf_dev).block_until_ready()
+            dev_times.append(time.perf_counter() - t)
+        dev_ms = 1000.0 * float(np.median(dev_times))
+        dev_pos_s = infer_batch / (dev_ms / 1000.0)
+        dev_tflops = dev_pos_s * fwd_flops / 1e12
+
+        rt_times = []
+        for _ in range(10):
+            t = time.perf_counter()
+            np.asarray(fn64(ev.params, s_inf_host, a_inf_host))
+            rt_times.append(time.perf_counter() - t)
+        rt_ms = 1000.0 * float(np.median(rt_times))
+        rt_pos_s = infer_batch / (rt_ms / 1000.0)
+        rt_tflops = rt_pos_s * fwd_flops / 1e12
+
+        mode_results[m] = {
+            "compile_s": round(compile_s, 2),
+            "dev_ms": round(dev_ms, 2),
+            "dev_pos_s": round(dev_pos_s, 1),
+            "dev_tflops_eq": round(dev_tflops, 1),
+            "dev_mfu_pct": round(100.0 * dev_tflops / max(profile["peak_tflops"], 1e-6), 1),
+            "rt_ms": round(rt_ms, 2),
+            "rt_pos_s": round(rt_pos_s, 1),
+            "rt_tflops_eq": round(rt_tflops, 1),
+            "pol_max_diff": round(pol_err, 4),
+            "val_mae": round(val_mae, 4),
+        }
+        print(f"infer_bench mode={m} {json.dumps(mode_results[m])}", flush=True)
+
+    primary_mode = "winograd-int8" if compute_dtype == jnp.bfloat16 else "bf16"
+    infer_compile_s = mode_results[primary_mode]["compile_s"]
+    infer_ms = mode_results[primary_mode]["rt_ms"]
+    infer_pos_s = mode_results[primary_mode]["rt_pos_s"]
+    infer_tflops = mode_results[primary_mode]["rt_tflops_eq"]
     infer_mfu = 100.0 * infer_tflops / max(profile["peak_tflops"], 1e-6)
 
-    # Train k-steps benchmark.
-    train_fn = make_train_k_steps_fn(cfg, compute_dtype, k_steps)
+    # Train k-steps benchmark (packed uint8/uint16 inputs unpacked on TPU).
+    train_fn = make_train_k_steps_fn(cfg, compute_dtype, k_steps, donate_batch=False)
     m_np = jax.tree_util.tree_map(lambda a: np.zeros_like(a, dtype=np.float32), params_np)
     v_np = jax.tree_util.tree_map(lambda a: np.zeros_like(a, dtype=np.float32), params_np)
     st = TrainState(
@@ -776,12 +949,12 @@ def run_tpu_selftest(args, cfg):
         step=jax.device_put(jnp.array(0, dtype=jnp.int32), device),
     )
     sb = {
-        "states": jnp.zeros((k_steps, train_batch, 8, 8, 64), dtype=jnp.int8),
-        "actions": jnp.tile(jnp.arange(MAX_LEGAL, dtype=jnp.int32), (k_steps, train_batch, 1)),
-        "visits": jnp.ones((k_steps, train_batch, MAX_LEGAL), dtype=jnp.float32),
+        "states": jnp.zeros((k_steps, train_batch, STATE_BYTES), dtype=jnp.uint8),
+        "actions": jnp.tile(jnp.arange(MAX_LEGAL, dtype=jnp.uint16), (k_steps, train_batch, 1)),
+        "visits": jnp.ones((k_steps, train_batch, MAX_LEGAL), dtype=jnp.uint16),
         "wdl": jnp.full((k_steps, train_batch, 3), 1.0 / 3.0, dtype=jnp.float32),
         "q_root": jnp.zeros((k_steps, train_batch), dtype=jnp.float32),
-        "moves_left": jnp.full((k_steps, train_batch), 40.0, dtype=jnp.float32),
+        "moves_left": jnp.full((k_steps, train_batch), 40, dtype=jnp.uint16),
         "flags": jnp.full((k_steps, train_batch), 3, dtype=jnp.uint8),
     }
     t0 = time.perf_counter()
@@ -806,6 +979,7 @@ def run_tpu_selftest(args, cfg):
         "device_kind": profile["device_kind"],
         "params": n_params,
         "parity_max_abs_diff": parity,
+        "infer_modes": mode_results,
         "infer_compile_s": round(infer_compile_s, 2),
         "infer_batch": infer_batch,
         "infer_ms": round(infer_ms, 2),

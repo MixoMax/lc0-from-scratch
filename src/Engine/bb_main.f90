@@ -11,7 +11,9 @@ module bb_main
 
     public :: f_init_engine
     public :: f_pool_create, f_pool_create_v2, f_pool_destroy
+    public :: f_pool_set_v2_options, f_pool_set_eval_cache, f_pool_bump_eval_gen
     public :: f_pool_step_slot, f_pool_step_slot_nhwc, f_pool_accept_slot
+    public :: f_pool_accept_and_step_slot, f_pool_accept_and_step_slot_nhwc
     public :: f_pool_finished_meta, f_pool_copy_finished, f_pool_copy_finished_v2
     public :: f_unpack_states_nhwc
     public :: f_v2_unpack_and_wino_stem, f_v2_stem_epilogue
@@ -65,6 +67,93 @@ contains
         call pool_destroy(pool)
         deallocate(pool)
     end subroutine f_pool_destroy
+
+    subroutine f_pool_set_v2_options(pool_ptr, fast_early_stop, single_move_skip, &
+                                     resign_threshold, resign_plies, resign_disable_prob, &
+                                     draw_adj_ply, draw_adj_halfmove, draw_adj_threshold, draw_adj_plies) &
+                                     bind(C, name="f_pool_set_v2_options")
+        type(c_ptr), value :: pool_ptr
+        integer(c_int32_t), value :: fast_early_stop, single_move_skip
+        real(c_float), value :: resign_threshold, resign_disable_prob, draw_adj_threshold
+        integer(c_int32_t), value :: resign_plies, draw_adj_ply, draw_adj_halfmove, draw_adj_plies
+        type(SelfPlayPool), pointer :: pool
+
+        call c_f_pointer(pool_ptr, pool)
+        call pool_set_v2_options(pool, fast_early_stop /= 0, single_move_skip /= 0, &
+                                 real(resign_threshold, real32), int(resign_plies, int32), &
+                                 real(resign_disable_prob, real32), int(draw_adj_ply, int32), &
+                                 int(draw_adj_halfmove, int32), real(draw_adj_threshold, real32), &
+                                 int(draw_adj_plies, int32))
+    end subroutine f_pool_set_v2_options
+
+    subroutine f_pool_set_eval_cache(pool_ptr, cache_mb) bind(C, name="f_pool_set_eval_cache")
+        type(c_ptr), value :: pool_ptr
+        integer(c_int32_t), value :: cache_mb
+        type(SelfPlayPool), pointer :: pool
+
+        call c_f_pointer(pool_ptr, pool)
+        call pool_set_eval_cache(pool, int(cache_mb, int32))
+    end subroutine f_pool_set_eval_cache
+
+    subroutine f_pool_bump_eval_gen(pool_ptr) bind(C, name="f_pool_bump_eval_gen")
+        type(c_ptr), value :: pool_ptr
+        type(SelfPlayPool), pointer :: pool
+
+        call c_f_pointer(pool_ptr, pool)
+        call pool_bump_eval_gen(pool)
+    end subroutine f_pool_bump_eval_gen
+
+    subroutine f_pool_accept_and_step_slot(pool_ptr, slot_idx, answers_ptr, states_ptr, ids_ptr, &
+                                           widest_out, searched_out, n_finished_out) &
+                                           bind(C, name="f_pool_accept_and_step_slot")
+        type(c_ptr), value :: pool_ptr, answers_ptr, states_ptr, ids_ptr
+        integer(c_int32_t), value :: slot_idx
+        integer(c_int32_t), intent(out) :: widest_out, searched_out, n_finished_out
+
+        type(SelfPlayPool), pointer :: pool
+        real(c_float), pointer :: answers(:, :)
+        integer(c_int8_t), pointer :: states(:, :)
+        integer(c_int16_t), pointer :: ids(:, :)
+        integer(int32) :: batch, widest, searched, n_finished
+
+        call c_f_pointer(pool_ptr, pool)
+        batch = pool%games_per_slot * pool%leaves_per_game
+        call c_f_pointer(answers_ptr, answers, [MAX_LEGAL + 1, batch])
+        call c_f_pointer(states_ptr, states, [STATE_BYTES, batch])
+        call c_f_pointer(ids_ptr, ids, [MAX_LEGAL, batch])
+
+        call pool_accept_and_step_slot(pool, int(slot_idx, int32) + 1, .true., answers, &
+                                       states, ids, widest, searched, n_finished)
+        widest_out = int(widest, c_int32_t)
+        searched_out = int(searched, c_int32_t)
+        n_finished_out = int(n_finished, c_int32_t)
+    end subroutine f_pool_accept_and_step_slot
+
+    subroutine f_pool_accept_and_step_slot_nhwc(pool_ptr, slot_idx, answers_ptr, nhwc_ptr, ids_ptr, &
+                                                widest_out, searched_out, n_finished_out) &
+                                                bind(C, name="f_pool_accept_and_step_slot_nhwc")
+        type(c_ptr), value :: pool_ptr, answers_ptr, nhwc_ptr, ids_ptr
+        integer(c_int32_t), value :: slot_idx
+        integer(c_int32_t), intent(out) :: widest_out, searched_out, n_finished_out
+
+        type(SelfPlayPool), pointer :: pool
+        real(c_float), pointer :: answers(:, :)
+        integer(c_int8_t), pointer :: nhwc(:, :, :, :)
+        integer(c_int16_t), pointer :: ids(:, :)
+        integer(int32) :: batch, widest, searched, n_finished
+
+        call c_f_pointer(pool_ptr, pool)
+        batch = pool%games_per_slot * pool%leaves_per_game
+        call c_f_pointer(answers_ptr, answers, [MAX_LEGAL + 1, batch])
+        call c_f_pointer(nhwc_ptr, nhwc, [64, 8, 8, batch])
+        call c_f_pointer(ids_ptr, ids, [MAX_LEGAL, batch])
+
+        call pool_accept_and_step_slot_nhwc(pool, int(slot_idx, int32) + 1, .true., answers, &
+                                            nhwc, ids, widest, searched, n_finished)
+        widest_out = int(widest, c_int32_t)
+        searched_out = int(searched, c_int32_t)
+        n_finished_out = int(n_finished, c_int32_t)
+    end subroutine f_pool_accept_and_step_slot_nhwc
 
     subroutine f_pool_step_slot(pool_ptr, slot_idx, states_ptr, ids_ptr, widest_out, searched_out, n_finished_out) bind(C, name="f_pool_step_slot")
         type(c_ptr), value :: pool_ptr, states_ptr, ids_ptr

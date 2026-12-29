@@ -1,16 +1,41 @@
 module bb_search
     use iso_fortran_env, only: int8, int16, int32, int64, real32, real64
+    use omp_lib, only: omp_get_thread_num
     use precomputed_attack_tables, only: WHITE, BLACK, N_ACTIONS, MAX_LEGAL, STATE_BYTES, init_attack_tables
     use bitboard_engine
+    use bb_rng
     implicit none
     private
 
     public :: SelfPlayPool, MAX_LEAVES_PER_GAME
     public :: pool_create, pool_create_v2, pool_destroy
+    public :: pool_set_v2_options, pool_set_eval_cache, pool_bump_eval_gen
     public :: pool_step_slot, pool_step_slot_nhwc, pool_accept_slot
+    public :: pool_accept_and_step_slot, pool_accept_and_step_slot_nhwc
     public :: pool_finished_meta, pool_copy_finished, pool_copy_finished_v2
 
     integer(int32), parameter :: MAX_LEAVES_PER_GAME = 16
+    integer(int32), parameter :: CACHE_MAX_NM = 64
+
+    type :: CompactScratch
+        integer(int32), allocatable :: remap(:)
+        integer(int32), allocatable :: q(:)
+        type(MCTSNode), allocatable :: tmp_nodes(:)
+        type(MCTSEdge), allocatable :: tmp_edges(:)
+    end type CompactScratch
+
+    type :: EvalCacheEntry
+        integer(int64) :: key = 0_int64
+        integer(int32) :: gen = -1
+        integer(int16) :: nm = 0_int16
+        real(real32)   :: val = 0.0_real32
+        integer(int16) :: priors(CACHE_MAX_NM) = 0_int16
+    end type EvalCacheEntry
+
+    type :: ThreadEvalCache
+        integer(int32) :: mask = 0
+        type(EvalCacheEntry), allocatable :: entries(:)
+    end type ThreadEvalCache
 
     type :: MCTSNode
         integer(int32) :: first_edge = 0
@@ -77,11 +102,27 @@ module bb_search
         integer(int32) :: pending_node(MAX_LEAVES_PER_GAME) = 0
         integer(int32) :: pending_nm(MAX_LEAVES_PER_GAME) = 0
         integer(int8)  :: pending_valid(MAX_LEAVES_PER_GAME) = 0_int8
+        integer(int64) :: pending_key(MAX_LEAVES_PER_GAME) = 0_int64
         integer(int32) :: pending_moves(MAX_LEGAL, MAX_LEAVES_PER_GAME) = 0
         integer(int16) :: pending_ids(MAX_LEGAL, MAX_LEAVES_PER_GAME) = 0_int16
         integer(int32) :: pending_path_len(MAX_LEAVES_PER_GAME) = 0
         integer(int32), allocatable :: pending_path_node(:, :)
         integer(int32), allocatable :: pending_path_edge(:, :)
+
+        ! Optional v2 self-play speedups (all disabled by default in pool_create)
+        logical        :: single_move_skip = .false.
+        logical        :: fast_early_stop = .false.
+        real(real32)   :: resign_threshold = -2.0_real32
+        integer(int32) :: resign_plies = 4
+        real(real32)   :: resign_disable_prob = 0.15_real32
+        integer(int32) :: draw_adj_ply = 0
+        integer(int32) :: draw_adj_halfmove = 30
+        real(real32)   :: draw_adj_threshold = 0.03_real32
+        integer(int32) :: draw_adj_plies = 10
+        logical        :: adj_disabled = .false.
+        integer(int32) :: resign_streak = 0
+        integer(int32) :: resign_side = -1
+        integer(int32) :: draw_streak = 0
 
         integer(int32) :: n_rows = 0
         integer(int8),  allocatable :: row_states(:, :)
@@ -112,95 +153,16 @@ module bb_search
         integer(int32) :: leaves_per_game = 1
         integer(int32) :: plies = 192
         integer(int32) :: n_threads = 1
+        logical        :: cache_enabled = .false.
+        integer(int32) :: eval_gen = 1
         type(SlotState), allocatable :: slots(:)
+        type(CompactScratch), allocatable :: scratch(:)
+        type(ThreadEvalCache), allocatable :: t_cache(:)
     end type SelfPlayPool
 
 contains
 
-    ! --- RNG: splitmix64 + xoshiro256** + Marsaglia-Tsang Dirichlet(0.3) ---
-
-    integer(int64) function splitmix64(state)
-        integer(int64), intent(inout) :: state
-        integer(int64) :: z
-        state = state + ior(ishft(int(z'9E3779B9', int64), 32), int(z'7F4A7C15', int64))
-        z = state
-        z = ieor(z, ishft(z, -30)) * ior(ishft(int(z'BF58476D', int64), 32), int(z'1CE4E5B9', int64))
-        z = ieor(z, ishft(z, -27)) * ior(ishft(int(z'94D049BB', int64), 32), int(z'133111EB', int64))
-        splitmix64 = ieor(z, ishft(z, -31))
-    end function splitmix64
-
-    pure integer(int64) function rotl64(x, k)
-        integer(int64), intent(in) :: x
-        integer(int32), intent(in) :: k
-        rotl64 = ior(ishft(x, k), ishft(x, k - 64))
-    end function rotl64
-
-    integer(int64) function rng_u64(s)
-        integer(int64), intent(inout) :: s(4)
-        integer(int64) :: res, t
-        res = rotl64(s(2) * 5_int64, 7) * 9_int64
-        t = ishft(s(2), 17)
-        s(3) = ieor(s(3), s(1))
-        s(4) = ieor(s(4), s(2))
-        s(2) = ieor(s(2), s(3))
-        s(1) = ieor(s(1), s(4))
-        s(3) = ieor(s(3), t)
-        s(4) = rotl64(s(4), 45)
-        rng_u64 = res
-    end function rng_u64
-
-    real(real64) function rng_u01(s)
-        integer(int64), intent(inout) :: s(4)
-        integer(int64) :: u
-        ! 53-bit uniform in (0, 1)
-        u = ishft(rng_u64(s), -11)
-        rng_u01 = (real(u, real64) + 0.5_real64) * 1.1102230246251565e-16_real64
-    end function rng_u01
-
-    integer(int32) function rng_int(s, n)
-        integer(int64), intent(inout) :: s(4)
-        integer(int32), intent(in) :: n
-        integer(int64) :: r
-        ! Upper 32 bits are high quality in xoshiro256**
-        r = ishft(rng_u64(s), -32)
-        rng_int = int(mod(r, int(n, int64)), int32)
-    end function rng_int
-
-    real(real64) function rng_normal(s)
-        integer(int64), intent(inout) :: s(4)
-        real(real64) :: u1, u2
-        u1 = rng_u01(s)
-        u2 = rng_u01(s)
-        rng_normal = sqrt(-2.0_real64 * log(u1)) * cos(6.2831853071795864769_real64 * u2)
-    end function rng_normal
-
-    real(real64) function rng_gamma_03(s)
-        integer(int64), intent(inout) :: s(4)
-        ! Sample Gamma(0.3) via Gamma(1.3) * U^(1/0.3) using Marsaglia-Tsang
-        real(real64), parameter :: d = 1.3_real64 - 1.0_real64 / 3.0_real64
-        real(real64), parameter :: inv_alpha = 1.0_real64 / 0.3_real64
-        real(real64) :: c, x, v, u, g13
-
-        c = 1.0_real64 / sqrt(9.0_real64 * d)
-        do
-            do
-                x = rng_normal(s)
-                v = 1.0_real64 + c * x
-                if (v > 0.0_real64) exit
-            end do
-            v = v * v * v
-            u = rng_u01(s)
-            if (u < 1.0_real64 - 0.0331_real64 * (x * x) * (x * x)) then
-                g13 = d * v
-                exit
-            end if
-            if (log(u) < 0.5_real64 * x * x + d * (1.0_real64 - v + log(v))) then
-                g13 = d * v
-                exit
-            end if
-        end do
-        rng_gamma_03 = g13 * (rng_u01(s) ** inv_alpha)
-    end function rng_gamma_03
+    ! --- Dirichlet noise (uses bb_rng compiled with -fwrapv) ---
 
     subroutine add_dirichlet_noise(g, fe, nm)
         type(GameState), intent(inout) :: g
@@ -273,7 +235,7 @@ contains
         g%cap = cap
 
         if (.not. allocated(g%nodes)) then
-            g%node_cap = max(512, 2 * visits + 64 + leaves_per_game * 4)
+            g%node_cap = max(512, 3 * visits + 128 + leaves_per_game * 4)
             g%edge_cap = g%node_cap * 36
             allocate(g%nodes(g%node_cap))
             allocate(g%edges(g%edge_cap))
@@ -314,8 +276,14 @@ contains
         g%pending_node = 0
         g%pending_nm = 0
         g%pending_valid = 0_int8
+        g%pending_key = 0_int64
         g%pending_path_len = 0
         g%n_rows = 0
+        g%resign_streak = 0
+        g%resign_side = -1
+        g%draw_streak = 0
+        g%adj_disabled = (g%resign_disable_prob > 0.0_real32) .and. &
+                         (real(rng_u01(g%rng), real32) < g%resign_disable_prob)
         call start_new_root_search(g)
     end subroutine reset_game
 
@@ -369,45 +337,58 @@ contains
         alloc_node = g%node_used
     end function alloc_node
 
-    subroutine compact_tree(g)
+    subroutine compact_tree(g, sc)
         type(GameState), intent(inout) :: g
-        integer(int32), allocatable :: remap(:), q(:)
-        type(MCTSNode), allocatable :: tmp_nodes(:)
-        type(MCTSEdge), allocatable :: tmp_edges(:)
-        integer(int32) :: head, new_n, new_e, old_u, old_fe, nm, k, old_c
+        type(CompactScratch), intent(inout) :: sc
+        integer(int32) :: head, new_n, new_e, old_u, old_fe, nm, k, old_c, need_n, need_e
 
-        allocate(remap(g%node_used))
-        allocate(q(g%node_used))
-        allocate(tmp_nodes(g%node_used))
-        allocate(tmp_edges(max(1, g%edge_used)))
-        remap = 0
+        need_n = max(1, g%node_used)
+        need_e = max(1, g%edge_used)
+        if (.not. allocated(sc%remap)) then
+            allocate(sc%remap(max(need_n, g%node_cap)))
+            allocate(sc%q(max(need_n, g%node_cap)))
+            allocate(sc%tmp_nodes(max(need_n, g%node_cap)))
+        else if (size(sc%remap) < need_n) then
+            deallocate(sc%remap, sc%q, sc%tmp_nodes)
+            allocate(sc%remap(max(need_n * 2, g%node_cap)))
+            allocate(sc%q(max(need_n * 2, g%node_cap)))
+            allocate(sc%tmp_nodes(max(need_n * 2, g%node_cap)))
+        end if
+        if (.not. allocated(sc%tmp_edges)) then
+            allocate(sc%tmp_edges(max(need_e, g%edge_cap)))
+        else if (size(sc%tmp_edges) < need_e) then
+            deallocate(sc%tmp_edges)
+            allocate(sc%tmp_edges(max(need_e * 2, g%edge_cap)))
+        end if
+
+        sc%remap(1:g%node_used) = 0
 
         new_n = 1
         new_e = 0
-        q(1) = g%root
-        remap(g%root) = 1
+        sc%q(1) = g%root
+        sc%remap(g%root) = 1
         head = 1
 
         do while (head <= new_n)
-            old_u = q(head)
-            tmp_nodes(head) = g%nodes(old_u)
-            tmp_nodes(head)%in_flight_total = 0
-            tmp_nodes(head)%pending = 0_int8
-            if (tmp_nodes(head)%expanded == 1_int8) then
+            old_u = sc%q(head)
+            sc%tmp_nodes(head) = g%nodes(old_u)
+            sc%tmp_nodes(head)%in_flight_total = 0
+            sc%tmp_nodes(head)%pending = 0_int8
+            if (sc%tmp_nodes(head)%expanded == 1_int8) then
                 old_fe = g%nodes(old_u)%first_edge
                 nm = int(g%nodes(old_u)%n_moves, int32)
-                tmp_nodes(head)%first_edge = new_e + 1
+                sc%tmp_nodes(head)%first_edge = new_e + 1
                 do k = 1, nm
-                    tmp_edges(new_e + k) = g%edges(old_fe + k - 1)
-                    tmp_edges(new_e + k)%in_flight = 0
-                    old_c = tmp_edges(new_e + k)%child
+                    sc%tmp_edges(new_e + k) = g%edges(old_fe + k - 1)
+                    sc%tmp_edges(new_e + k)%in_flight = 0
+                    old_c = sc%tmp_edges(new_e + k)%child
                     if (old_c > 0) then
-                        if (remap(old_c) == 0) then
+                        if (sc%remap(old_c) == 0) then
                             new_n = new_n + 1
-                            remap(old_c) = new_n
-                            q(new_n) = old_c
+                            sc%remap(old_c) = new_n
+                            sc%q(new_n) = old_c
                         end if
-                        tmp_edges(new_e + k)%child = remap(old_c)
+                        sc%tmp_edges(new_e + k)%child = sc%remap(old_c)
                     end if
                 end do
                 new_e = new_e + nm
@@ -415,50 +396,135 @@ contains
             head = head + 1
         end do
 
-        g%nodes(1:new_n) = tmp_nodes(1:new_n)
-        if (new_e > 0) g%edges(1:new_e) = tmp_edges(1:new_e)
+        g%nodes(1:new_n) = sc%tmp_nodes(1:new_n)
+        if (new_e > 0) g%edges(1:new_e) = sc%tmp_edges(1:new_e)
         g%root = 1
         g%node_used = new_n
         g%edge_used = new_e
     end subroutine compact_tree
 
+    ! --- Helper for finished game zero-copy move ---
+
+    subroutine move_finished(src, dst)
+        type(FinishedGame), intent(inout) :: src, dst
+        dst%n_rows = src%n_rows
+        dst%width = src%width
+        dst%capped = src%capped
+        call move_alloc(src%states, dst%states)
+        call move_alloc(src%ids, dst%ids)
+        call move_alloc(src%visits, dst%visits)
+        call move_alloc(src%wdl, dst%wdl)
+        call move_alloc(src%q_root, dst%q_root)
+        call move_alloc(src%moves_left, dst%moves_left)
+        call move_alloc(src%flags, dst%flags)
+    end subroutine move_finished
+
+    ! --- Eval cache helpers ---
+
+    pure integer(int64) function eval_cache_key(b, occ)
+        type(Board), intent(in) :: b
+        integer(int32), intent(in) :: occ
+        integer(int64) :: k
+        k = ieor(pos_key(b), ieor(ishft(int(occ, int64), 56), ishft(int(min(15, b%halfmove / 8), int64), 48)))
+        if (k == 0_int64) k = 1_int64
+        eval_cache_key = k
+    end function eval_cache_key
+
     ! --- Search operations ---
+
+    logical function root_search_done(g)
+        type(GameState), intent(in) :: g
+        integer(int32) :: root, fe, nm, tot, k, en, top1_n, top2_n, top1_k, rem
+        real(real32) :: top1_q
+
+        root = g%root
+        if (g%nodes(root)%expanded == 0_int8) then
+            root_search_done = .false.
+            return
+        end if
+        tot = g%nodes(root)%total
+        if (tot >= g%target_budget) then
+            root_search_done = .true.
+            return
+        end if
+        nm = int(g%nodes(root)%n_moves, int32)
+        if (g%single_move_skip .and. nm == 1 .and. tot >= 1) then
+            root_search_done = .true.
+            return
+        end if
+        if (g%fast_early_stop .and. (.not. g%is_full_search) .and. nm > 1 .and. &
+            g%n_rows + 1 > 24 .and. tot >= 8) then
+            fe = g%nodes(root)%first_edge
+            top1_n = -1
+            top2_n = -1
+            top1_k = 0
+            do k = 0, nm - 1
+                en = g%edges(fe + k)%n
+                if (en > top1_n) then
+                    top2_n = top1_n
+                    top1_n = en
+                    top1_k = k
+                else if (en > top2_n) then
+                    top2_n = en
+                end if
+            end do
+            rem = g%target_budget - tot
+            if (top1_n > top2_n + rem) then
+                root_search_done = .true.
+                return
+            end if
+            if (top1_n >= 4) then
+                top1_q = g%edges(fe + top1_k)%w / real(top1_n, real32)
+                if (top1_q >= 0.999_real32) then
+                    root_search_done = .true.
+                    return
+                end if
+            end if
+        end if
+        root_search_done = .false.
+    end function root_search_done
 
     integer(int32) function select_edge(g, node, is_root, blocked)
         type(GameState), intent(in) :: g
         integer(int32), intent(in) :: node
         logical, intent(in) :: is_root
-        integer(int8), intent(in), optional :: blocked(:)
+        integer(int64), intent(in), optional :: blocked(4)
 
         integer(int32) :: fe, nm, k, e_idx, en, inf, n_eff, tot_eff, best_k, child
         integer(int32) :: best_forced_k, n_forced, deficit, best_deficit
-        real(real32) :: fpu, c_puct, q, score, best_score
-        logical :: use_forced
+        real(real32) :: fpu, c_puct, q, score, best_score, target_sq, ne_p1, forced_base
+        logical :: use_forced, has_blocked
 
         fe = g%nodes(node)%first_edge
         nm = int(g%nodes(node)%n_moves, int32)
         tot_eff = g%nodes(node)%total + g%nodes(node)%in_flight_total
         use_forced = is_root .and. g%is_full_search .and. (g%forced_k > 0.0_real32)
+        has_blocked = present(blocked)
 
-        ! KataGo forced playouts at root on full searches
+        ! KataGo forced playouts at root on full searches (avoid sqrt unless deficit exists)
         if (use_forced) then
+            forced_base = g%forced_k * real(max(1, tot_eff), real32)
             best_forced_k = -1
             best_deficit = 0
             do k = 0, nm - 1
-                if (present(blocked)) then
-                    if (blocked(k + 1) /= 0_int8) cycle
+                if (has_blocked) then
+                    if (btest(blocked(ishft(k, -6) + 1), iand(k, 63))) cycle
                 end if
                 e_idx = fe + k
-                child = g%edges(e_idx)%child
-                if (child > 0) then
-                    if (g%nodes(child)%expanded == 0_int8 .and. g%nodes(child)%pending /= 0_int8) cycle
+                inf = g%edges(e_idx)%in_flight
+                if (inf > 0) then
+                    child = g%edges(e_idx)%child
+                    if (child > 0) then
+                        if (g%nodes(child)%expanded == 0_int8 .and. g%nodes(child)%pending /= 0_int8) cycle
+                    end if
                 end if
                 en = g%edges(e_idx)%n
                 if (en > 0) then
-                    inf = g%edges(e_idx)%in_flight
                     n_eff = en + inf
-                    n_forced = int(sqrt(g%forced_k * g%edges(e_idx)%prior * real(max(1, tot_eff), real32)), int32)
-                    if (n_eff < n_forced) then
+                    target_sq = forced_base * g%edges(e_idx)%prior
+                    ne_p1 = real(n_eff + 1, real32)
+                    if (ne_p1 * ne_p1 <= target_sq) then
+                        n_forced = int(sqrt(target_sq), int32)
                         deficit = n_forced - n_eff
                         if (deficit > best_deficit) then
                             best_deficit = deficit
@@ -474,21 +540,25 @@ contains
         end if
 
         ! LC0 unscored virtual visits + collision avoidance
+        ! Because each non-root node has a unique parent edge, pending==1 implies in_flight>0;
+        ! checking inf>0 first avoids >95% of random pointer-chasing loads into g%nodes(child).
         fpu = g%nodes(node)%v - 0.2_real32
         c_puct = 1.5_real32 * sqrt(real(1 + tot_eff, real32))
         best_k = -1
         best_score = -1.0e30_real32
         do k = 0, nm - 1
-            if (present(blocked)) then
-                if (blocked(k + 1) /= 0_int8) cycle
+            if (has_blocked) then
+                if (btest(blocked(ishft(k, -6) + 1), iand(k, 63))) cycle
             end if
             e_idx = fe + k
-            child = g%edges(e_idx)%child
-            if (child > 0) then
-                if (g%nodes(child)%expanded == 0_int8 .and. g%nodes(child)%pending /= 0_int8) cycle
+            inf = g%edges(e_idx)%in_flight
+            if (inf > 0) then
+                child = g%edges(e_idx)%child
+                if (child > 0) then
+                    if (g%nodes(child)%expanded == 0_int8 .and. g%nodes(child)%pending /= 0_int8) cycle
+                end if
             end if
             en = g%edges(e_idx)%n
-            inf = g%edges(e_idx)%in_flight
             n_eff = en + inf
             if (en > 0) then
                 q = g%edges(e_idx)%w / real(en, real32)
@@ -540,7 +610,7 @@ contains
         integer(int32), intent(out) :: leaf_node
 
         integer(int32) :: best_k, fe, e_idx, child
-        integer(int8)  :: blocked(MAX_LEGAL)
+        integer(int64) :: blocked(4)
 
         ok = .false.
         leaf_node = 0
@@ -558,7 +628,7 @@ contains
             return
         end if
 
-        blocked = 0_int8
+        blocked = 0_int64
         fe = g%nodes(node)%first_edge
         do
             best_k = select_edge(g, node, is_root, blocked)
@@ -584,7 +654,7 @@ contains
             ! Selected child subtree is completely blocked; backtrack and mark edge
             call unmake_move(g%b)
             g%path_len = g%path_len - 1
-            blocked(best_k + 1) = 1_int8
+            blocked(ishft(best_k, -6) + 1) = ibset(blocked(ishft(best_k, -6) + 1), iand(best_k, 63))
         end do
     end function descend_to_leaf
 
@@ -669,8 +739,9 @@ contains
         g%has_finished = .true.
     end subroutine finish_game
 
-    subroutine record_root_row_and_advance(g, finished_game)
+    subroutine record_root_row_and_advance(g, sc, finished_game)
         type(GameState), intent(inout) :: g
+        type(CompactScratch), intent(inout) :: sc
         logical, intent(out) :: finished_game
 
         integer(int32) :: root, fe, nm, r, k, best_k, best_n, tot, tot_eff, pick, cum, occ
@@ -694,6 +765,50 @@ contains
             call finish_game(g, q_root, .true.)
             finished_game = .true.
             return
+        end if
+
+        ! Optional resignation adjudication (disabled on resign_disable_prob fraction of games)
+        if ((.not. g%adj_disabled) .and. g%resign_threshold > -1.5_real32 .and. g%n_rows >= 30) then
+            if (q_root <= g%resign_threshold) then
+                if (g%resign_side == g%b%turn) then
+                    g%resign_streak = g%resign_streak + 1
+                else
+                    g%resign_side = g%b%turn
+                    g%resign_streak = 1
+                end if
+            else if (q_root >= -g%resign_threshold) then
+                if (g%resign_side == (1 - g%b%turn)) then
+                    g%resign_streak = g%resign_streak + 1
+                else
+                    g%resign_side = 1 - g%b%turn
+                    g%resign_streak = 1
+                end if
+            else
+                g%resign_side = -1
+                g%resign_streak = 0
+            end if
+            if (g%resign_streak >= g%resign_plies) then
+                if (g%b%turn == g%resign_side) then
+                    call finish_game(g, -1.0_real32, .false.)
+                else
+                    call finish_game(g, 1.0_real32, .false.)
+                end if
+                finished_game = .true.
+                return
+            end if
+        end if
+
+        ! Optional draw adjudication for dead-drawn quiet endgames
+        if ((.not. g%adj_disabled) .and. g%draw_adj_ply > 0 .and. g%n_rows >= g%draw_adj_ply .and. &
+            g%b%halfmove >= g%draw_adj_halfmove .and. abs(q_root) <= g%draw_adj_threshold) then
+            g%draw_streak = g%draw_streak + 1
+            if (g%draw_streak >= g%draw_adj_plies) then
+                call finish_game(g, 0.0_real32, .false.)
+                finished_game = .true.
+                return
+            end if
+        else
+            g%draw_streak = 0
         end if
 
         ! Pick move using unpruned visits
@@ -788,30 +903,36 @@ contains
         g%root = child
         call start_new_root_search(g)
 
-        if (g%node_used > g%budget + 64 .or. g%edge_used > (g%edge_cap * 3) / 4) then
-            call compact_tree(g)
+        if (g%node_used > (g%node_cap * 3) / 4 .or. g%edge_used > (g%edge_cap * 3) / 4) then
+            call compact_tree(g, sc)
         end if
     end subroutine record_root_row_and_advance
 
     ! Requests 1..lpg leaf evaluations for a single game.
     ! Returns .true. if at least 1 valid leaf was queued (remaining columns padded with duplicates
     ! marked pending_valid=0). Returns .false. if the game finished and must be reinitialized.
-    logical function request_leaves(g, lpg, states_out, ids_out, max_nm_out)
+    logical function request_leaves(g, lpg, sc, cache_enabled, eval_gen, tc, states_out, ids_out, max_nm_out)
         type(GameState), intent(inout) :: g
-        integer(int32), intent(in) :: lpg
+        integer(int32), intent(in) :: lpg, eval_gen
+        type(CompactScratch), intent(inout) :: sc
+        logical, intent(in) :: cache_enabled
+        type(ThreadEvalCache), intent(inout), optional :: tc
         integer(int8), intent(out) :: states_out(STATE_BYTES, lpg)
         integer(int16), intent(out) :: ids_out(MAX_LEGAL, lpg)
         integer(int32), intent(out) :: max_nm_out
 
-        integer(int32) :: root, node, occ, m, i, parent, e_idx, best_k, child
+        integer(int32) :: root, node, occ, m, i, parent, e_idx, best_k, child, slot, fe, k
         integer(int32) :: moves(MAX_LEGAL), n_moves
-        logical :: is_term, finished_game, found
+        integer(int64) :: ck
+        real(real32)   :: p_sum, p_inv
+        logical :: is_term, finished_game, found, use_cache
         real :: t_val
 
         request_leaves = .false.
         max_nm_out = 0
         g%pending_count = 0
         g%pending_valid = 0_int8
+        use_cache = cache_enabled .and. present(tc)
 
         do
             root = g%root
@@ -820,9 +941,8 @@ contains
                 g%need_noise = .false.
             end if
 
-            if (g%pending_count == 0 .and. &
-                g%nodes(root)%expanded == 1_int8 .and. g%nodes(root)%total >= g%target_budget) then
-                call record_root_row_and_advance(g, finished_game)
+            if (g%pending_count == 0 .and. root_search_done(g)) then
+                call record_root_row_and_advance(g, sc, finished_game)
                 if (finished_game) return
                 cycle
             end if
@@ -881,6 +1001,52 @@ contains
                 occ = count_occurrences(g%b)
                 call terminal_value(g%b, occ, n_moves, is_term, t_val)
                 if (.not. is_term) then
+                    ck = 0_int64
+                    if (use_cache .and. n_moves <= CACHE_MAX_NM) then
+                        ck = eval_cache_key(g%b, occ)
+                        if (g%path_len > 0) then
+                            slot = int(iand(ieor(ck, ishft(ck, -32)), int(tc%mask, int64)), int32) + 1
+                            if (tc%entries(slot)%gen == eval_gen .and. &
+                                tc%entries(slot)%key == ck .and. &
+                                int(tc%entries(slot)%nm, int32) == n_moves) then
+                                ! Direct cache hit: expand & back up without queueing a TPU eval
+                                if (g%edge_used + n_moves > g%edge_cap) call grow_edges(g, n_moves)
+                                fe = g%edge_used + 1
+                                g%edge_used = g%edge_used + n_moves
+                                g%nodes(node)%first_edge = fe
+                                g%nodes(node)%n_moves = int(n_moves, int16)
+                                g%nodes(node)%expanded = 1_int8
+                                g%nodes(node)%v = tc%entries(slot)%val
+                                call fill_move_ids(g%b, moves, n_moves, ids_out(:, 1))
+                                p_sum = 0.0_real32
+                                do k = 1, n_moves
+                                    p_sum = p_sum + real(tc%entries(slot)%priors(k), real32)
+                                end do
+                                if (p_sum > 0.0_real32) then
+                                    p_inv = 1.0_real32 / p_sum
+                                else
+                                    p_inv = 0.0_real32
+                                end if
+                                do k = 0, n_moves - 1
+                                    g%edges(fe + k)%move = moves(k + 1)
+                                    g%edges(fe + k)%action_id = ids_out(k + 1, 1)
+                                    g%edges(fe + k)%child = 0
+                                    g%edges(fe + k)%n = 0
+                                    g%edges(fe + k)%in_flight = 0
+                                    g%edges(fe + k)%w = 0.0_real32
+                                    if (p_inv > 0.0_real32) then
+                                        g%edges(fe + k)%prior = real(tc%entries(slot)%priors(k + 1), real32) * p_inv
+                                    else
+                                        g%edges(fe + k)%prior = 1.0_real32 / real(n_moves, real32)
+                                    end if
+                                end do
+                                g%searched = g%searched + 1
+                                call backup_path(g, tc%entries(slot)%val)
+                                cycle
+                            end if
+                        end if
+                    end if
+
                     m = g%pending_count + 1
                     call encode_board(g%b, occ, states_out(:, m))
                     call fill_move_ids(g%b, moves, n_moves, ids_out(:, m))
@@ -890,6 +1056,7 @@ contains
                     g%pending_valid(m) = 1_int8
                     g%pending_node(m) = node
                     g%pending_nm(m) = n_moves
+                    g%pending_key(m) = ck
                     g%pending_moves(1:n_moves, m) = moves(1:n_moves)
                     g%pending_ids(1:n_moves, m) = ids_out(1:n_moves, m)
                     g%pending_path_len(m) = g%path_len
@@ -938,13 +1105,19 @@ contains
         end if
     end function request_leaves
 
-    subroutine accept_leaves(g, lpg, answers_col)
+    subroutine accept_leaves(g, lpg, cache_enabled, eval_gen, answers_col, tc)
         type(GameState), intent(inout) :: g
-        integer(int32), intent(in) :: lpg
+        integer(int32), intent(in) :: lpg, eval_gen
+        logical, intent(in) :: cache_enabled
         real(real32), intent(in) :: answers_col(MAX_LEGAL + 1, lpg)
+        type(ThreadEvalCache), intent(inout), optional :: tc
 
-        integer(int32) :: m, node, nm, fe, k, plen, i, parent, e_idx
-        real(real32) :: val
+        integer(int32) :: m, node, nm, fe, k, plen, i, parent, e_idx, slot
+        integer(int64) :: ck
+        real(real32) :: val, p_val
+        logical :: use_cache
+
+        use_cache = cache_enabled .and. present(tc)
 
         do m = 1, lpg
             if (g%pending_valid(m) == 0_int8) cycle
@@ -971,6 +1144,21 @@ contains
                 g%edges(fe + k)%w = 0.0_real32
                 g%edges(fe + k)%prior = answers_col(k + 1, m)
             end do
+
+            if (use_cache .and. nm <= CACHE_MAX_NM) then
+                ck = g%pending_key(m)
+                if (ck /= 0_int64) then
+                    slot = int(iand(ieor(ck, ishft(ck, -32)), int(tc%mask, int64)), int32) + 1
+                    tc%entries(slot)%key = ck
+                    tc%entries(slot)%gen = eval_gen
+                    tc%entries(slot)%nm = int(nm, int16)
+                    tc%entries(slot)%val = val
+                    do k = 1, nm
+                        p_val = max(0.0_real32, min(1.0_real32, answers_col(k, m)))
+                        tc%entries(slot)%priors(k) = int(p_val * 32767.0_real32 + 0.5_real32, int16)
+                    end do
+                end if
+            end if
 
             plen = g%pending_path_len(m)
             if (plen > 0) then
@@ -1023,7 +1211,10 @@ contains
         pool%leaves_per_game = lpg
         pool%plies = p
         pool%n_threads = nt
+        pool%cache_enabled = .false.
+        pool%eval_gen = 1
         allocate(pool%slots(n_slots))
+        allocate(pool%scratch(nt))
 
         sm = seed
         do s = 1, n_slots
@@ -1046,41 +1237,133 @@ contains
                             1, plies, n_threads, seed)
     end subroutine pool_create
 
+    subroutine pool_set_v2_options(pool, fast_early_stop, single_move_skip, &
+                                   resign_threshold, resign_plies, resign_disable_prob, &
+                                   draw_adj_ply, draw_adj_halfmove, draw_adj_threshold, draw_adj_plies)
+        type(SelfPlayPool), intent(inout) :: pool
+        logical,        intent(in) :: fast_early_stop, single_move_skip
+        real(real32),   intent(in) :: resign_threshold, resign_disable_prob, draw_adj_threshold
+        integer(int32), intent(in) :: resign_plies, draw_adj_ply, draw_adj_halfmove, draw_adj_plies
+        integer(int32) :: s, j
+
+        do s = 1, pool%n_slots
+            do j = 1, pool%games_per_slot
+                pool%slots(s)%games(j)%fast_early_stop = fast_early_stop
+                pool%slots(s)%games(j)%single_move_skip = single_move_skip
+                pool%slots(s)%games(j)%resign_threshold = resign_threshold
+                pool%slots(s)%games(j)%resign_plies = max(1, resign_plies)
+                pool%slots(s)%games(j)%resign_disable_prob = max(0.0_real32, min(1.0_real32, resign_disable_prob))
+                pool%slots(s)%games(j)%draw_adj_ply = max(0, draw_adj_ply)
+                pool%slots(s)%games(j)%draw_adj_halfmove = max(0, draw_adj_halfmove)
+                pool%slots(s)%games(j)%draw_adj_threshold = max(0.0_real32, draw_adj_threshold)
+                pool%slots(s)%games(j)%draw_adj_plies = max(1, draw_adj_plies)
+                pool%slots(s)%games(j)%adj_disabled = &
+                    (pool%slots(s)%games(j)%resign_disable_prob > 0.0_real32) .and. &
+                    (real(rng_u01(pool%slots(s)%games(j)%rng), real32) < pool%slots(s)%games(j)%resign_disable_prob)
+            end do
+        end do
+    end subroutine pool_set_v2_options
+
+    subroutine pool_set_eval_cache(pool, cache_mb)
+        type(SelfPlayPool), intent(inout) :: pool
+        integer(int32), intent(in) :: cache_mb
+        integer(int64) :: target_entries
+        integer(int32) :: n_ent, t
+
+        if (allocated(pool%t_cache)) deallocate(pool%t_cache)
+        if (cache_mb <= 0) then
+            pool%cache_enabled = .false.
+            return
+        end if
+
+        target_entries = (int(cache_mb, int64) * 1024_int64 * 1024_int64) / &
+                         (int(pool%n_threads, int64) * 152_int64)
+        n_ent = 1024
+        do while (int(n_ent, int64) * 2_int64 <= target_entries .and. n_ent < 1048576)
+            n_ent = n_ent * 2
+        end do
+
+        allocate(pool%t_cache(pool%n_threads))
+        do t = 1, pool%n_threads
+            pool%t_cache(t)%mask = n_ent - 1
+            allocate(pool%t_cache(t)%entries(n_ent))
+        end do
+        pool%cache_enabled = .true.
+        pool%eval_gen = 1
+    end subroutine pool_set_eval_cache
+
+    subroutine pool_bump_eval_gen(pool)
+        type(SelfPlayPool), intent(inout) :: pool
+        pool%eval_gen = pool%eval_gen + 1
+    end subroutine pool_bump_eval_gen
+
     subroutine pool_destroy(pool)
         type(SelfPlayPool), intent(inout) :: pool
         if (allocated(pool%slots)) deallocate(pool%slots)
+        if (allocated(pool%scratch)) deallocate(pool%scratch)
+        if (allocated(pool%t_cache)) deallocate(pool%t_cache)
     end subroutine pool_destroy
 
-    subroutine pool_step_slot(pool, slot_idx, states_out, ids_out, widest, searched, n_finished)
+    subroutine pool_accept_and_step_slot(pool, slot_idx, do_accept, answers_in, states_out, ids_out, widest, searched, n_finished)
         type(SelfPlayPool), intent(inout) :: pool
         integer(int32), intent(in) :: slot_idx
+        logical, intent(in) :: do_accept
+        real(real32), intent(in) :: answers_in(MAX_LEGAL + 1, pool%games_per_slot * pool%leaves_per_game)
         integer(int8), intent(out) :: states_out(STATE_BYTES, pool%games_per_slot * pool%leaves_per_game)
         integer(int16), intent(out) :: ids_out(MAX_LEGAL, pool%games_per_slot * pool%leaves_per_game)
         integer(int32), intent(out) :: widest, searched, n_finished
 
-        integer(int32) :: j, g_count, lpg, col0, nm, w_acc, s_acc, k
+        integer(int32) :: j, g_count, lpg, col0, nm, w_acc, s_acc, k, tid, ev_gen
         integer(int8)  :: st_buf(STATE_BYTES, MAX_LEAVES_PER_GAME)
         integer(int16) :: id_buf(MAX_LEGAL, MAX_LEAVES_PER_GAME)
-        logical        :: got
+        logical        :: got, ce
 
         g_count = pool%games_per_slot
         lpg = pool%leaves_per_game
         w_acc = 0
         s_acc = 0
+        ce = pool%cache_enabled
+        ev_gen = pool%eval_gen
 
-        !$omp parallel do num_threads(pool%n_threads) schedule(dynamic, 8) &
-        !$omp private(j, col0, st_buf, id_buf, nm, got) reduction(max:w_acc) reduction(+:s_acc)
+        !$omp parallel do num_threads(pool%n_threads) schedule(dynamic, 1) &
+        !$omp private(j, col0, tid, st_buf, id_buf, nm, got) reduction(max:w_acc) reduction(+:s_acc)
         do j = 1, g_count
+            tid = omp_get_thread_num() + 1
+            if (tid < 1 .or. tid > size(pool%scratch)) tid = 1
             col0 = (j - 1) * lpg
-            pool%slots(slot_idx)%games(j)%has_finished = .false.
-            got = request_leaves(pool%slots(slot_idx)%games(j), lpg, &
-                                 st_buf(:, 1:lpg), id_buf(:, 1:lpg), nm)
-            do while (.not. got)
-                s_acc = s_acc + pool%slots(slot_idx)%games(j)%searched
-                call reinit_game_with_existing_rng(pool%slots(slot_idx)%games(j))
-                got = request_leaves(pool%slots(slot_idx)%games(j), lpg, &
+            if (ce) then
+                if (do_accept) then
+                    call accept_leaves(pool%slots(slot_idx)%games(j), lpg, ce, ev_gen, &
+                                       answers_in(:, col0 + 1:col0 + lpg), pool%t_cache(tid))
+                end if
+                pool%slots(slot_idx)%games(j)%has_finished = .false.
+                got = request_leaves(pool%slots(slot_idx)%games(j), lpg, pool%scratch(tid), &
+                                     ce, ev_gen, pool%t_cache(tid), &
                                      st_buf(:, 1:lpg), id_buf(:, 1:lpg), nm)
-            end do
+                do while (.not. got)
+                    s_acc = s_acc + pool%slots(slot_idx)%games(j)%searched
+                    call reinit_game_with_existing_rng(pool%slots(slot_idx)%games(j))
+                    got = request_leaves(pool%slots(slot_idx)%games(j), lpg, pool%scratch(tid), &
+                                         ce, ev_gen, pool%t_cache(tid), &
+                                         st_buf(:, 1:lpg), id_buf(:, 1:lpg), nm)
+                end do
+            else
+                if (do_accept) then
+                    call accept_leaves(pool%slots(slot_idx)%games(j), lpg, .false., ev_gen, &
+                                       answers_in(:, col0 + 1:col0 + lpg))
+                end if
+                pool%slots(slot_idx)%games(j)%has_finished = .false.
+                got = request_leaves(pool%slots(slot_idx)%games(j), lpg, pool%scratch(tid), &
+                                     .false., ev_gen, &
+                                     states_out=st_buf(:, 1:lpg), ids_out=id_buf(:, 1:lpg), max_nm_out=nm)
+                do while (.not. got)
+                    s_acc = s_acc + pool%slots(slot_idx)%games(j)%searched
+                    call reinit_game_with_existing_rng(pool%slots(slot_idx)%games(j))
+                    got = request_leaves(pool%slots(slot_idx)%games(j), lpg, pool%scratch(tid), &
+                                         .false., ev_gen, &
+                                         states_out=st_buf(:, 1:lpg), ids_out=id_buf(:, 1:lpg), max_nm_out=nm)
+                end do
+            end if
             s_acc = s_acc + pool%slots(slot_idx)%games(j)%searched
             pool%slots(slot_idx)%games(j)%searched = 0
             states_out(:, col0 + 1:col0 + lpg) = st_buf(:, 1:lpg)
@@ -1093,7 +1376,7 @@ contains
         do j = 1, g_count
             if (pool%slots(slot_idx)%games(j)%has_finished) then
                 k = k + 1
-                pool%slots(slot_idx)%finished(k) = pool%slots(slot_idx)%games(j)%fin
+                call move_finished(pool%slots(slot_idx)%games(j)%fin, pool%slots(slot_idx)%finished(k))
                 pool%slots(slot_idx)%games(j)%has_finished = .false.
             end if
         end do
@@ -1101,38 +1384,80 @@ contains
         widest = w_acc
         searched = s_acc
         n_finished = k
-    end subroutine pool_step_slot
+    end subroutine pool_accept_and_step_slot
 
-    subroutine pool_step_slot_nhwc(pool, slot_idx, nhwc_out, ids_out, widest, searched, n_finished)
+    subroutine pool_step_slot(pool, slot_idx, states_out, ids_out, widest, searched, n_finished)
         type(SelfPlayPool), intent(inout) :: pool
         integer(int32), intent(in) :: slot_idx
+        integer(int8), intent(out) :: states_out(STATE_BYTES, pool%games_per_slot * pool%leaves_per_game)
+        integer(int16), intent(out) :: ids_out(MAX_LEGAL, pool%games_per_slot * pool%leaves_per_game)
+        integer(int32), intent(out) :: widest, searched, n_finished
+        real(real32) :: dummy_ans(MAX_LEGAL + 1, 1)
+
+        call pool_accept_and_step_slot(pool, slot_idx, .false., dummy_ans, states_out, ids_out, &
+                                       widest, searched, n_finished)
+    end subroutine pool_step_slot
+
+    subroutine pool_accept_and_step_slot_nhwc(pool, slot_idx, do_accept, answers_in, nhwc_out, ids_out, widest, searched, n_finished)
+        type(SelfPlayPool), intent(inout) :: pool
+        integer(int32), intent(in) :: slot_idx
+        logical, intent(in) :: do_accept
+        real(real32), intent(in) :: answers_in(MAX_LEGAL + 1, pool%games_per_slot * pool%leaves_per_game)
         integer(int8), intent(out) :: nhwc_out(64, 8, 8, pool%games_per_slot * pool%leaves_per_game)
         integer(int16), intent(out) :: ids_out(MAX_LEGAL, pool%games_per_slot * pool%leaves_per_game)
         integer(int32), intent(out) :: widest, searched, n_finished
 
-        integer(int32) :: j, m, g_count, lpg, col0, last_valid, nm, w_acc, s_acc, k
+        integer(int32) :: j, m, g_count, lpg, col0, last_valid, nm, w_acc, s_acc, k, tid, ev_gen
         integer(int8)  :: st_buf(STATE_BYTES, MAX_LEAVES_PER_GAME)
         integer(int16) :: id_buf(MAX_LEGAL, MAX_LEAVES_PER_GAME)
-        logical        :: got
+        logical        :: got, ce
 
         g_count = pool%games_per_slot
         lpg = pool%leaves_per_game
         w_acc = 0
         s_acc = 0
+        ce = pool%cache_enabled
+        ev_gen = pool%eval_gen
 
-        !$omp parallel do num_threads(pool%n_threads) schedule(dynamic, 8) &
-        !$omp private(j, m, col0, last_valid, st_buf, id_buf, nm, got) reduction(max:w_acc) reduction(+:s_acc)
+        !$omp parallel do num_threads(pool%n_threads) schedule(dynamic, 1) &
+        !$omp private(j, m, col0, last_valid, tid, st_buf, id_buf, nm, got) reduction(max:w_acc) reduction(+:s_acc)
         do j = 1, g_count
+            tid = omp_get_thread_num() + 1
+            if (tid < 1 .or. tid > size(pool%scratch)) tid = 1
             col0 = (j - 1) * lpg
-            pool%slots(slot_idx)%games(j)%has_finished = .false.
-            got = request_leaves(pool%slots(slot_idx)%games(j), lpg, &
-                                 st_buf(:, 1:lpg), id_buf(:, 1:lpg), nm)
-            do while (.not. got)
-                s_acc = s_acc + pool%slots(slot_idx)%games(j)%searched
-                call reinit_game_with_existing_rng(pool%slots(slot_idx)%games(j))
-                got = request_leaves(pool%slots(slot_idx)%games(j), lpg, &
+            if (ce) then
+                if (do_accept) then
+                    call accept_leaves(pool%slots(slot_idx)%games(j), lpg, ce, ev_gen, &
+                                       answers_in(:, col0 + 1:col0 + lpg), pool%t_cache(tid))
+                end if
+                pool%slots(slot_idx)%games(j)%has_finished = .false.
+                got = request_leaves(pool%slots(slot_idx)%games(j), lpg, pool%scratch(tid), &
+                                     ce, ev_gen, pool%t_cache(tid), &
                                      st_buf(:, 1:lpg), id_buf(:, 1:lpg), nm)
-            end do
+                do while (.not. got)
+                    s_acc = s_acc + pool%slots(slot_idx)%games(j)%searched
+                    call reinit_game_with_existing_rng(pool%slots(slot_idx)%games(j))
+                    got = request_leaves(pool%slots(slot_idx)%games(j), lpg, pool%scratch(tid), &
+                                         ce, ev_gen, pool%t_cache(tid), &
+                                         st_buf(:, 1:lpg), id_buf(:, 1:lpg), nm)
+                end do
+            else
+                if (do_accept) then
+                    call accept_leaves(pool%slots(slot_idx)%games(j), lpg, .false., ev_gen, &
+                                       answers_in(:, col0 + 1:col0 + lpg))
+                end if
+                pool%slots(slot_idx)%games(j)%has_finished = .false.
+                got = request_leaves(pool%slots(slot_idx)%games(j), lpg, pool%scratch(tid), &
+                                     .false., ev_gen, &
+                                     states_out=st_buf(:, 1:lpg), ids_out=id_buf(:, 1:lpg), max_nm_out=nm)
+                do while (.not. got)
+                    s_acc = s_acc + pool%slots(slot_idx)%games(j)%searched
+                    call reinit_game_with_existing_rng(pool%slots(slot_idx)%games(j))
+                    got = request_leaves(pool%slots(slot_idx)%games(j), lpg, pool%scratch(tid), &
+                                         .false., ev_gen, &
+                                         states_out=st_buf(:, 1:lpg), ids_out=id_buf(:, 1:lpg), max_nm_out=nm)
+                end do
+            end if
             s_acc = s_acc + pool%slots(slot_idx)%games(j)%searched
             pool%slots(slot_idx)%games(j)%searched = 0
 
@@ -1154,7 +1479,7 @@ contains
         do j = 1, g_count
             if (pool%slots(slot_idx)%games(j)%has_finished) then
                 k = k + 1
-                pool%slots(slot_idx)%finished(k) = pool%slots(slot_idx)%games(j)%fin
+                call move_finished(pool%slots(slot_idx)%games(j)%fin, pool%slots(slot_idx)%finished(k))
                 pool%slots(slot_idx)%games(j)%has_finished = .false.
             end if
         end do
@@ -1162,21 +1487,43 @@ contains
         widest = w_acc
         searched = s_acc
         n_finished = k
+    end subroutine pool_accept_and_step_slot_nhwc
+
+    subroutine pool_step_slot_nhwc(pool, slot_idx, nhwc_out, ids_out, widest, searched, n_finished)
+        type(SelfPlayPool), intent(inout) :: pool
+        integer(int32), intent(in) :: slot_idx
+        integer(int8), intent(out) :: nhwc_out(64, 8, 8, pool%games_per_slot * pool%leaves_per_game)
+        integer(int16), intent(out) :: ids_out(MAX_LEGAL, pool%games_per_slot * pool%leaves_per_game)
+        integer(int32), intent(out) :: widest, searched, n_finished
+        real(real32) :: dummy_ans(MAX_LEGAL + 1, 1)
+
+        call pool_accept_and_step_slot_nhwc(pool, slot_idx, .false., dummy_ans, nhwc_out, ids_out, &
+                                            widest, searched, n_finished)
     end subroutine pool_step_slot_nhwc
 
     subroutine pool_accept_slot(pool, slot_idx, answers_in)
         type(SelfPlayPool), intent(inout) :: pool
         integer(int32), intent(in) :: slot_idx
         real(real32), intent(in) :: answers_in(MAX_LEGAL + 1, pool%games_per_slot * pool%leaves_per_game)
-        integer(int32) :: j, g_count, lpg, col0
+        integer(int32) :: j, g_count, lpg, col0, tid, ev_gen
+        logical :: ce
 
         g_count = pool%games_per_slot
         lpg = pool%leaves_per_game
-        !$omp parallel do num_threads(pool%n_threads) schedule(dynamic, 8) private(j, col0)
+        ce = pool%cache_enabled
+        ev_gen = pool%eval_gen
+        !$omp parallel do num_threads(pool%n_threads) schedule(dynamic, 1) private(j, col0, tid)
         do j = 1, g_count
+            tid = omp_get_thread_num() + 1
+            if (tid < 1 .or. tid > size(pool%t_cache)) tid = 1
             col0 = (j - 1) * lpg
-            call accept_leaves(pool%slots(slot_idx)%games(j), lpg, &
-                               answers_in(:, col0 + 1:col0 + lpg))
+            if (ce) then
+                call accept_leaves(pool%slots(slot_idx)%games(j), lpg, ce, ev_gen, &
+                                   answers_in(:, col0 + 1:col0 + lpg), pool%t_cache(tid))
+            else
+                call accept_leaves(pool%slots(slot_idx)%games(j), lpg, .false., ev_gen, &
+                                   answers_in(:, col0 + 1:col0 + lpg))
+            end if
         end do
         !$omp end parallel do
     end subroutine pool_accept_slot
