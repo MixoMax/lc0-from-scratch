@@ -10,6 +10,7 @@ from pathlib import Path
 import psutil
 
 from encoding import N_ACTIONS, STATE_BYTES
+from status import status_phase
 
 GIB = 1024**3
 
@@ -274,46 +275,51 @@ def probe(net, device, dtype, training, limit):
 
     from network import legal_logits
 
-    best_n, best_rate = None, 0
-    model = copy.deepcopy(net).train(training)
-    sizes = [2**i for i in range(limit.bit_length()) if 2**i <= limit]
-    sizes = [n for n in sizes if n >= min(16, limit)]
+    label = "train microbatch" if training else "inference batch"
+    with status_phase(
+        "hardware", f"probing optimal {label} on {device} (limit={limit})"
+    ) as ph:
+        best_n, best_rate = None, 0
+        model = copy.deepcopy(net).train(training)
+        sizes = [2**i for i in range(limit.bit_length()) if 2**i <= limit]
+        sizes = [n for n in sizes if n >= min(16, limit)]
 
-    def run(model, x, ids):
-        model.zero_grad(set_to_none=True)
-        with torch.set_grad_enabled(training), amp(device, dtype):
-            p, v = model(x)
-            z = legal_logits(p, ids)
+        def run(model, x, ids):
+            model.zero_grad(set_to_none=True)
+            with torch.set_grad_enabled(training), amp(device, dtype):
+                p, v = model(x)
+                z = legal_logits(p, ids)
+                if training:
+                    loss = -z.log_softmax(1)[:, 0].mean() - v.float().log_softmax(1)[:, 0].mean()
+                else:
+                    torch.cat((z.softmax(1), v.float().softmax(1)), 1).cpu()
             if training:
-                loss = -z.log_softmax(1)[:, 0].mean() - v.float().log_softmax(1)[:, 0].mean()
-            else:
-                torch.cat((z.softmax(1), v.float().softmax(1)), 1).cpu()
-        if training:
-            loss.backward()
+                loss.backward()
 
-    for n in sizes:
-        try:
-            x = torch.randint(0, 256, (n, STATE_BYTES), device=device, dtype=torch.uint8)
-            ids = torch.randint(N_ACTIONS, (n, 48), device=device)
-            run(model, x, ids)
-            torch.cuda.synchronize()
-            times = []
-            for _ in range(3):
-                t = time.perf_counter()
+        for n in sizes:
+            try:
+                x = torch.randint(0, 256, (n, STATE_BYTES), device=device, dtype=torch.uint8)
+                ids = torch.randint(N_ACTIONS, (n, 48), device=device)
                 run(model, x, ids)
                 torch.cuda.synchronize()
-                times.append(time.perf_counter() - t)
-            rate = n / statistics.median(times)
-            if rate > best_rate * 1.025:
-                best_n, best_rate = n, rate
-        except torch.cuda.OutOfMemoryError:
-            break
-    del model
-    torch.cuda.empty_cache()
-    if best_n is None:
-        raise RuntimeError(
-            "insufficient GPU memory for calibration; reduce the model or set a smaller explicit batch"
-        )
+                times = []
+                for _ in range(3):
+                    t = time.perf_counter()
+                    run(model, x, ids)
+                    torch.cuda.synchronize()
+                    times.append(time.perf_counter() - t)
+                rate = n / statistics.median(times)
+                if rate > best_rate * 1.025:
+                    best_n, best_rate = n, rate
+            except torch.cuda.OutOfMemoryError:
+                break
+        del model
+        torch.cuda.empty_cache()
+        if best_n is None:
+            raise RuntimeError(
+                "insufficient GPU memory for calibration; reduce the model or set a smaller explicit batch"
+            )
+        ph.done_detail = f"batch={best_n}, {best_rate:.0f} pos/s"
     print(
         f"probe {'train' if training else 'inference'} batch={best_n} synthetic_positions/s={best_rate:.0f}",
         flush=True,

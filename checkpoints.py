@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -12,6 +13,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx
+
+from status import ProgressBar, format_bytes, format_duration, log_status, status_phase
 
 PART = 16 * 1024**2
 COPY_CHUNK = 4 * 1024**2
@@ -29,6 +32,10 @@ def file_hash(path):
 
 def _import_torch():
     os.environ.setdefault("TORCH_DEVICE_BACKEND_AUTOLOAD", "0")
+    if "torch" not in sys.modules:
+        with status_phase("checkpoint", "importing PyTorch for checkpoint I/O"):
+            import torch
+        return torch
     import torch
 
     return torch
@@ -39,6 +46,7 @@ def mount_google_drive(mount_point="/content/drive"):
     mp = Path(mount_point)
     mydrive = mp / "MyDrive"
     if mydrive.is_dir():
+        log_status("gdrive", f"Google Drive already mounted at {mydrive}")
         return mydrive
     try:
         from google.colab import drive  # type: ignore[import-not-found]
@@ -48,7 +56,8 @@ def mount_google_drive(mount_point="/content/drive"):
             "Run inside Google Colab or mount Drive manually before using --gdrive-dir."
         ) from exc
     try:
-        drive.mount(str(mp), force_remount=False)
+        with status_phase("gdrive", f"mounting Google Drive at {mp}"):
+            drive.mount(str(mp), force_remount=False)
     except Exception as exc:
         raise RuntimeError(f"Failed to mount Google Drive at {mp}: {exc}") from exc
     if not mydrive.is_dir():
@@ -56,7 +65,7 @@ def mount_google_drive(mount_point="/content/drive"):
     return mydrive
 
 
-def _copy_chunked_fsync(src_path, dst_path, chunk_size=COPY_CHUNK, fsync=True):
+def _copy_chunked_fsync(src_path, dst_path, chunk_size=COPY_CHUNK, fsync=True, on_bytes=None):
     """Copy src_path to dst_path in chunk_size blocks with optional flush + fsync; return (size, sha256)."""
     src = Path(src_path)
     dst = Path(dst_path)
@@ -67,6 +76,8 @@ def _copy_chunked_fsync(src_path, dst_path, chunk_size=COPY_CHUNK, fsync=True):
             fdst.write(block)
             h.update(block)
             written += len(block)
+            if on_bytes is not None:
+                on_bytes(len(block))
         if fsync:
             fdst.flush()
             os.fsync(fdst.fileno())
@@ -96,9 +107,10 @@ class GoogleDriveRemote:
         self.mirror_latest = bool(mirror_latest)
         self.draining = threading.Event()
 
-        self.checkpoints_dir.mkdir(parents=True, exist_ok=True)
-        self.replay_dir.mkdir(parents=True, exist_ok=True)
-        self.xla_cache_dir.mkdir(parents=True, exist_ok=True)
+        with status_phase("gdrive", f"initializing Google Drive store at {self.root}"):
+            self.checkpoints_dir.mkdir(parents=True, exist_ok=True)
+            self.replay_dir.mkdir(parents=True, exist_ok=True)
+            self.xla_cache_dir.mkdir(parents=True, exist_ok=True)
 
     def _safe_copy_verified(self, src_path, dst_path, expected_sha=None):
         src = Path(src_path)
@@ -183,33 +195,54 @@ class GoogleDriveRemote:
         tmp = Path(dest).with_suffix(".download")
         try:
             src_size = src.stat().st_size
-            written, digest = _copy_chunked_fsync(src, tmp)
+            t0 = time.monotonic()
+            log_status(
+                "checkpoint",
+                f"downloading checkpoint {src.name} ({format_bytes(src_size)}) from Drive...",
+            )
+            with ProgressBar(
+                "checkpoint", f"downloading {src.name}", total_bytes=src_size
+            ) as bar:
+                written, digest = _copy_chunked_fsync(
+                    src, tmp, chunk_size=1024**2, on_bytes=bar.add_bytes
+                )
+                _, avg_mbps = bar.finish()
             if written != src_size or written == 0:
                 raise OSError(f"truncated copy from {src} ({written}/{src_size} bytes)")
             if expected_sha is not None and digest != expected_sha:
                 raise ValueError(f"sha256 mismatch: got {digest}, expected {expected_sha}")
             if expected_prefix is not None and not digest.startswith(expected_prefix):
                 raise ValueError(f"sha256 prefix mismatch: got {digest[:8]}, expected {expected_prefix}")
-            data = torch.load(tmp, map_location="cpu", weights_only=True)
-            if data.get("format") not in (1, 2):
-                raise ValueError(f"unsupported checkpoint format: {data.get('format')}")
-            del data
+            with status_phase("checkpoint", f"validating checkpoint {src.name}"):
+                data = torch.load(tmp, map_location="cpu", weights_only=True)
+                if data.get("format") not in (1, 2):
+                    raise ValueError(f"unsupported checkpoint format: {data.get('format')}")
+                del data
             os.replace(tmp, dest)
+            log_status(
+                "checkpoint",
+                f"finished restoring checkpoint {src.name} in {format_duration(time.monotonic() - t0)} "
+                f"({format_bytes(src_size)}, avg {avg_mbps:.1f} Mbit/s)",
+            )
             return digest
         finally:
             tmp.unlink(missing_ok=True)
 
     def download_latest(self, dest, allow_empty=True):
         """Restore the newest valid checkpoint from Drive, falling back on corruption."""
-        manifest = self._read_manifest()
-        manifest_name = manifest.get("filename") if isinstance(manifest, dict) else None
-        manifest_sha = manifest.get("sha256") if isinstance(manifest, dict) else None
+        with status_phase(
+            "checkpoint", f"scanning Drive checkpoints in {self.checkpoints_dir}"
+        ) as ph:
+            manifest = self._read_manifest()
+            manifest_name = manifest.get("filename") if isinstance(manifest, dict) else None
+            manifest_sha = manifest.get("sha256") if isinstance(manifest, dict) else None
 
-        candidates = sorted(
-            (p for p in self.checkpoints_dir.glob("*.pt") if p.is_file()),
-            key=lambda p: p.name,
-            reverse=True,
-        )
+            candidates = sorted(
+                (p for p in self.checkpoints_dir.glob("*.pt") if p.is_file()),
+                key=lambda p: p.name,
+                reverse=True,
+            )
+            ph.done_detail = f"{len(candidates)} candidates"
         for cand in candidates:
             m = _CKPT_SHA_RE.search(cand.name)
             expected_prefix = m.group(1) if m else None
@@ -240,10 +273,11 @@ class GoogleDriveRemote:
                 print(f"warning: Drive latest.pt is invalid ({exc})", flush=True)
 
         if allow_empty:
+            log_status("checkpoint", "no existing checkpoint found in Drive; starting fresh")
             return None
         raise FileNotFoundError(f"no valid checkpoint found in {self.root}")
 
-    def download_object(self, sha, dest, expected=None):
+    def download_object(self, sha, dest, expected=None, on_bytes=None):
         src = self.replay_dir / sha
         if not src.is_file():
             raise FileNotFoundError(f"missing Drive replay shard {sha}")
@@ -251,7 +285,13 @@ class GoogleDriveRemote:
         tmp = Path(dest).with_suffix(".download")
         try:
             src_size = src.stat().st_size
-            written, digest = _copy_chunked_fsync(src, tmp, fsync=False)
+            written, digest = _copy_chunked_fsync(
+                src,
+                tmp,
+                chunk_size=1024**2 if on_bytes is not None else COPY_CHUNK,
+                fsync=False,
+                on_bytes=on_bytes,
+            )
             if written != src_size:
                 raise OSError(f"size mismatch downloading Drive shard {sha}")
             if digest != want:
@@ -290,29 +330,64 @@ class GoogleDriveRemote:
         """Copy XLA compilation cache files from Drive into local_dir (skip matching sizes)."""
         dst_root = Path(local_dir)
         dst_root.mkdir(parents=True, exist_ok=True)
-        copied = 0
         if not self.xla_cache_dir.is_dir():
             return 0
-        for src in self.xla_cache_dir.rglob("*"):
-            if not src.is_file() or src.name.endswith(".partial"):
-                continue
-            rel = src.relative_to(self.xla_cache_dir)
-            dst = dst_root / rel
-            try:
-                src_size = src.stat().st_size
-                if dst.is_file() and dst.stat().st_size == src_size:
+        to_copy = []
+        skipped = 0
+        with status_phase(
+            "xla_cache", f"scanning XLA cache in Drive ({self.xla_cache_dir})"
+        ) as ph:
+            for src in self.xla_cache_dir.rglob("*"):
+                if not src.is_file() or src.name.endswith(".partial"):
                     continue
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                tmp = dst.with_name(dst.name + ".partial")
+                rel = src.relative_to(self.xla_cache_dir)
+                dst = dst_root / rel
                 try:
-                    written, _ = _copy_chunked_fsync(src, tmp)
-                    if written == src_size:
-                        os.replace(tmp, dst)
-                        copied += 1
-                finally:
-                    tmp.unlink(missing_ok=True)
-            except OSError as exc:
-                print(f"warning: failed to restore XLA cache file {rel}: {exc}", flush=True)
+                    src_size = src.stat().st_size
+                    if dst.is_file() and dst.stat().st_size == src_size:
+                        skipped += 1
+                        continue
+                    to_copy.append((src, dst, rel, src_size))
+                except OSError as exc:
+                    print(f"warning: failed to inspect XLA cache file {rel}: {exc}", flush=True)
+            ph.done_detail = f"{len(to_copy)} to restore, {skipped} up to date"
+        if not to_copy:
+            return 0
+        total_bytes = sum(sz for _, _, _, sz in to_copy)
+        copied = 0
+        log_status(
+            "xla_cache",
+            f"restoring {len(to_copy)} XLA cache files ({format_bytes(total_bytes)}) from Drive...",
+        )
+        with ProgressBar(
+            "xla_cache",
+            "restoring XLA cache",
+            total_items=len(to_copy),
+            total_bytes=total_bytes,
+            unit="files",
+        ) as bar:
+            for src, dst, rel, src_size in to_copy:
+                try:
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    tmp = dst.with_name(dst.name + ".partial")
+                    try:
+                        written, _ = _copy_chunked_fsync(
+                            src, tmp, chunk_size=1024**2, on_bytes=bar.add_bytes
+                        )
+                        if written == src_size:
+                            os.replace(tmp, dst)
+                            copied += 1
+                    finally:
+                        tmp.unlink(missing_ok=True)
+                except OSError as exc:
+                    bar.log(f"warning: failed to restore XLA cache file {rel}: {exc}")
+                bar.add_items(1)
+            elapsed, avg_mbps = bar.finish()
+        log_status(
+            "xla_cache",
+            f"finished restoring {copied} XLA cache files in {format_duration(elapsed)} "
+            f"({format_bytes(bar.bytes_done)}, avg {avg_mbps:.1f} Mbit/s)",
+        )
         return copied
 
     def sync_xla_cache_to_drive(self, local_dir):
@@ -321,27 +396,62 @@ class GoogleDriveRemote:
         if not src_root.is_dir():
             return 0
         self.xla_cache_dir.mkdir(parents=True, exist_ok=True)
-        copied = 0
-        for src in src_root.rglob("*"):
-            if not src.is_file() or src.name.endswith(".partial"):
-                continue
-            rel = src.relative_to(src_root)
-            dst = self.xla_cache_dir / rel
-            try:
-                src_size = src.stat().st_size
-                if dst.is_file() and dst.stat().st_size == src_size:
+        to_copy = []
+        skipped = 0
+        with status_phase(
+            "xla_cache", f"scanning local XLA cache ({src_root})"
+        ) as ph:
+            for src in src_root.rglob("*"):
+                if not src.is_file() or src.name.endswith(".partial"):
                     continue
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                tmp = dst.with_name(dst.name + ".partial")
+                rel = src.relative_to(src_root)
+                dst = self.xla_cache_dir / rel
                 try:
-                    written, _ = _copy_chunked_fsync(src, tmp)
-                    if written == src_size:
-                        os.replace(tmp, dst)
-                        copied += 1
-                finally:
-                    tmp.unlink(missing_ok=True)
-            except OSError as exc:
-                print(f"warning: failed to backup XLA cache file {rel}: {exc}", flush=True)
+                    src_size = src.stat().st_size
+                    if dst.is_file() and dst.stat().st_size == src_size:
+                        skipped += 1
+                        continue
+                    to_copy.append((src, dst, rel, src_size))
+                except OSError as exc:
+                    print(f"warning: failed to inspect XLA cache file {rel}: {exc}", flush=True)
+            ph.done_detail = f"{len(to_copy)} to backup, {skipped} up to date"
+        if not to_copy:
+            return 0
+        total_bytes = sum(sz for _, _, _, sz in to_copy)
+        copied = 0
+        log_status(
+            "xla_cache",
+            f"backing up {len(to_copy)} XLA cache files ({format_bytes(total_bytes)}) to Drive...",
+        )
+        with ProgressBar(
+            "xla_cache",
+            "backing up XLA cache",
+            total_items=len(to_copy),
+            total_bytes=total_bytes,
+            unit="files",
+        ) as bar:
+            for src, dst, rel, src_size in to_copy:
+                try:
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    tmp = dst.with_name(dst.name + ".partial")
+                    try:
+                        written, _ = _copy_chunked_fsync(
+                            src, tmp, chunk_size=1024**2, on_bytes=bar.add_bytes
+                        )
+                        if written == src_size:
+                            os.replace(tmp, dst)
+                            copied += 1
+                    finally:
+                        tmp.unlink(missing_ok=True)
+                except OSError as exc:
+                    bar.log(f"warning: failed to backup XLA cache file {rel}: {exc}")
+                bar.add_items(1)
+            elapsed, avg_mbps = bar.finish()
+        log_status(
+            "xla_cache",
+            f"finished backing up {copied} XLA cache files in {format_duration(elapsed)} "
+            f"({format_bytes(bar.bytes_done)}, avg {avg_mbps:.1f} Mbit/s)",
+        )
         return copied
 
     def close(self):
@@ -391,20 +501,50 @@ class Remote:
                 else:
                     self.draining.wait(delay)
 
-    def download(self, route, dest, expected=None, allow_empty=False):
+    def download(
+        self, route, dest, expected=None, allow_empty=False, on_bytes=None, progress_label=None
+    ):
         def fetch():
             with self.client.stream("GET", route) as r:
                 if allow_empty and r.status_code == 404 and r.headers.get("x-chess-store") == "1":
                     return None
                 r.raise_for_status()
                 want = expected or r.headers["x-checkpoint-sha256"]
+                content_length = None
+                if progress_label is not None:
+                    raw_len = r.headers.get("content-length")
+                    if raw_len:
+                        try:
+                            content_length = int(raw_len)
+                        except ValueError:
+                            content_length = None
                 h = hashlib.sha256()
                 tmp = dest.with_suffix(".download")
                 try:
-                    with tmp.open("wb") as f:
-                        for chunk in r.iter_bytes(1024**2):
-                            f.write(chunk)
-                            h.update(chunk)
+                    if progress_label is not None:
+                        with ProgressBar(
+                            "checkpoint", progress_label, total_bytes=content_length
+                        ) as bar:
+                            with tmp.open("wb") as f:
+                                for chunk in r.iter_bytes(1024**2):
+                                    f.write(chunk)
+                                    h.update(chunk)
+                                    bar.add_bytes(len(chunk))
+                                    if on_bytes is not None:
+                                        on_bytes(len(chunk))
+                            elapsed, avg_mbps = bar.finish()
+                        log_status(
+                            "checkpoint",
+                            f"finished {progress_label} in {format_duration(elapsed)} "
+                            f"({format_bytes(bar.bytes_done)}, avg {avg_mbps:.1f} Mbit/s)",
+                        )
+                    else:
+                        with tmp.open("wb") as f:
+                            for chunk in r.iter_bytes(1024**2):
+                                f.write(chunk)
+                                h.update(chunk)
+                                if on_bytes is not None:
+                                    on_bytes(len(chunk))
                     if want != h.hexdigest():
                         raise OSError(f"checksum mismatch downloading {route}")
                     os.replace(tmp, dest)
@@ -459,7 +599,15 @@ class Store:
             if isinstance(self.remote, GoogleDriveRemote):
                 self.parent = self.remote.download_latest(self.latest, allow_empty=True)
             else:
-                self.parent = self.remote.download("latest", self.latest, allow_empty=True)
+                log_status("checkpoint", "downloading latest checkpoint from server...")
+                self.parent = self.remote.download(
+                    "latest",
+                    self.latest,
+                    allow_empty=True,
+                    progress_label="downloading latest.pt",
+                )
+                if self.parent is None:
+                    log_status("checkpoint", "remote store is empty; starting fresh")
             if self.parent is None:
                 if self.latest.exists():
                     raise RuntimeError(
@@ -467,38 +615,102 @@ class Store:
                     )
                 return None
         elif self.latest.exists():
-            self.parent = file_hash(self.latest)
+            with status_phase("checkpoint", f"verifying local checkpoint {self.latest}"):
+                self.parent = file_hash(self.latest)
         else:
+            log_status("checkpoint", "no existing checkpoint found; starting fresh")
             return None
-        data = torch.load(self.latest, map_location="cpu", weights_only=True)
-        if data.get("format") not in (1, 2):
-            raise ValueError(f"unsupported checkpoint format: {data.get('format')}")
-        self.refs, self.saved = data["replay"], data["rows"]
+        ckpt_size = self.latest.stat().st_size
+        with status_phase(
+            "checkpoint", f"loading checkpoint into memory ({format_bytes(ckpt_size)})"
+        ) as ph:
+            data = torch.load(self.latest, map_location="cpu", weights_only=True)
+            if data.get("format") not in (1, 2):
+                raise ValueError(f"unsupported checkpoint format: {data.get('format')}")
+            self.refs, self.saved = data["replay"], data["rows"]
+            ph.done_detail = (
+                f"format={data.get('format')}, step={data.get('step')}, "
+                f"rows={self.saved:,}, replay_shards={len(self.refs)}"
+            )
+        existing = []
         missing = []
         for lo, hi, sha in self.refs:
             if not re.fullmatch(r"[0-9a-f]{64}", sha) or not (0 <= lo < hi <= self.saved):
                 raise ValueError("invalid replay reference")
             p = self.shards / sha
-            if p.exists() and file_hash(p) == sha:
-                continue
-            if not self.remote:
-                raise OSError(f"missing/corrupt local shard {sha}")
-            missing.append((sha, p))
+            if p.exists():
+                existing.append((sha, p))
+            else:
+                if not self.remote:
+                    raise OSError(f"missing/corrupt local shard {sha}")
+                missing.append((sha, p))
+        if existing:
+            total_existing_bytes = sum(p.stat().st_size for _, p in existing)
+            corrupt = 0
+            log_status(
+                "replay",
+                f"verifying {len(existing)} cached local replay shards "
+                f"({format_bytes(total_existing_bytes)})...",
+            )
+            with ProgressBar(
+                "replay",
+                "verifying local shards",
+                total_items=len(existing),
+                total_bytes=total_existing_bytes,
+                unit="shards",
+            ) as bar:
+                for sha, p in existing:
+                    sz = p.stat().st_size
+                    if file_hash(p) != sha:
+                        corrupt += 1
+                        if not self.remote:
+                            raise OSError(f"missing/corrupt local shard {sha}")
+                        missing.append((sha, p))
+                    bar.update(items=1, nbytes=sz)
+                elapsed, _ = bar.finish()
+            log_status(
+                "replay",
+                f"finished verifying {len(existing)} cached local replay shards in "
+                f"{format_duration(elapsed)} ({len(existing) - corrupt} valid, {corrupt} corrupt)",
+            )
         if missing:
             is_drive = isinstance(self.remote, GoogleDriveRemote)
+            src_label = "Google Drive" if is_drive else "server"
+            workers = min(8, len(missing))
+            log_status(
+                "replay",
+                f"downloading {len(missing)} replay shards from {src_label} "
+                f"({len(self.refs) - len(missing)} already cached, workers={workers})...",
+            )
+            with ProgressBar(
+                "replay",
+                "downloading shards",
+                total_items=len(missing),
+                unit="shards",
+            ) as bar:
+                def _fetch(item):
+                    sha, p = item
+                    if is_drive:
+                        self.remote.download_object(sha, p, expected=sha, on_bytes=bar.add_bytes)
+                    else:
+                        self.remote.download(
+                            "objects/" + sha, p, expected=sha, on_bytes=bar.add_bytes
+                        )
+                    bar.add_items(1)
 
-            def _fetch(item):
-                sha, p = item
-                if is_drive:
-                    self.remote.download_object(sha, p, expected=sha)
+                if len(missing) > 1:
+                    with ThreadPoolExecutor(max_workers=workers) as pool:
+                        list(pool.map(_fetch, missing))
                 else:
-                    self.remote.download("objects/" + sha, p, expected=sha)
-
-            if len(missing) > 1:
-                with ThreadPoolExecutor(max_workers=min(8, len(missing))) as pool:
-                    list(pool.map(_fetch, missing))
-            else:
-                _fetch(missing[0])
+                    _fetch(missing[0])
+                elapsed, avg_mbps = bar.finish()
+            log_status(
+                "replay",
+                f"finished downloading {len(missing)} replay shards in {format_duration(elapsed)} "
+                f"({format_bytes(bar.bytes_done)}, avg {avg_mbps:.1f} Mbit/s)",
+            )
+        elif self.refs:
+            log_status("replay", f"all {len(self.refs)} replay shards already cached locally")
         return data
 
     def poll(self, wait=False):

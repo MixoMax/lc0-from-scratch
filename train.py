@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 
 from hardware import PRESETS, detect_tpu_profile
+from status import format_duration, log_status, status_phase
 
 RECIPE = PRESETS["legacy"].copy()
 
@@ -243,7 +244,15 @@ def resolve_backend_and_preset(args):
         )
     )
     if should_probe_tpu:
-        tpu_info = detect_tpu_profile()
+        with status_phase("hardware", "probing TPU / JAX devices") as ph:
+            tpu_info = detect_tpu_profile()
+            if tpu_info is not None:
+                ph.done_detail = (
+                    f"{tpu_info['device_count']}x {tpu_info['device_kind']} "
+                    f"-> preset={tpu_info['preset']}"
+                )
+            else:
+                ph.done_detail = "no TPU detected"
 
     if args.tpu_selftest:
         device_name = "tpu" if (args.device == "auto" and tpu_info) else args.device
@@ -252,9 +261,11 @@ def resolve_backend_and_preset(args):
         if args.backend == "jax" or tpu_info is not None:
             device_name = "tpu"
         else:
-            import torch
+            with status_phase("hardware", "probing PyTorch / CUDA device") as ph:
+                import torch
 
-            device_name = "cuda" if torch.cuda.is_available() else "cpu"
+                device_name = "cuda" if torch.cuda.is_available() else "cpu"
+                ph.done_detail = f"device={device_name}"
     else:
         device_name = args.device
 
@@ -365,23 +376,27 @@ def make_actors(
 ):
     from selfplay import Actors, FortranActors
 
-    if engine == "fortran":
-        opts = v2_options or {}
-        return FortranActors(
-            n,
-            games,
-            cfg,
-            seeds,
-            threads=threads,
-            leaves_per_game=int(cfg.get("leaves_per_game", 1)),
-            fast_visits=cfg.get("fast_visits"),
-            full_prob=float(cfg.get("full_prob", 1.0)),
-            forced_playouts_k=float(cfg.get("forced_playouts_k", 0.0)),
-            nhwc_mode=nhwc_mode,
-            v2=v2,
-            **opts,
-        )
-    return Actors(n, games, cfg, seeds)
+    with status_phase(
+        "actors",
+        f"starting {engine} self-play actors (slots={n}, games/slot={games}, threads={threads})",
+    ):
+        if engine == "fortran":
+            opts = v2_options or {}
+            return FortranActors(
+                n,
+                games,
+                cfg,
+                seeds,
+                threads=threads,
+                leaves_per_game=int(cfg.get("leaves_per_game", 1)),
+                fast_visits=cfg.get("fast_visits"),
+                full_prob=float(cfg.get("full_prob", 1.0)),
+                forced_playouts_k=float(cfg.get("forced_playouts_k", 0.0)),
+                nhwc_mode=nhwc_mode,
+                v2=v2,
+                **opts,
+            )
+        return Actors(n, games, cfg, seeds)
 
 
 def tune_search(args, cfg, evaluator, n, games, cap, stop, deadline, enabled=True, engine="python", threads=1):
@@ -395,45 +410,56 @@ def tune_search(args, cfg, evaluator, n, games, cap, stop, deadline, enabled=Tru
     if not args.actors and engine == "python":
         fewer = max(1, n // 2)
         layouts.append((fewer, games if args.games_per_actor else min(256, n * games // fewer)))
+    unique_layouts = list(dict.fromkeys(layouts))
     best, best_rate = layouts[0], 0.0
     v2 = cfg.get("arch", "v1") == "v2"
-    for workers, slots in dict.fromkeys(layouts):
-        if stop.is_set() or time.monotonic() >= deadline:
-            break
-        seeds = np.random.default_rng(cfg["seed"]).integers(2**63, size=workers, dtype=np.int64)
-        pool = make_actors(engine, workers, slots, cfg, seeds, threads, nhwc_mode=False, v2=v2)
-        try:
-            seen = set()
-            warm_start = None
-            searches = leaves = 0
-            while not stop.is_set() and time.monotonic() < deadline:
-                pool.check()
-                msgs = pool.collect(cap, args.gather_ms, 0.05)
-                if msgs:
-                    evaluator.serve(pool, msgs)
-                    seen.update(m[0] for m in msgs)
-                now = time.monotonic()
-                if len(seen) == workers and warm_start is None:
-                    warm_start = now
-                if warm_start is None or now - warm_start < 1:
-                    continue
-                searches += sum(m[2] for m in msgs)
-                leaves += len(msgs) * getattr(pool, "rows_per_slot", slots)
-                interval = now - warm_start - 1
-                if interval >= args.tune_seconds:
-                    rate = searches / interval
-                    leaf_rate = leaves / interval
-                    print(
-                        f"selfplay_probe actors={workers} games_per_actor={slots} "
-                        f"real_searches_s={rate:.1f} leaves_s={leaf_rate:.1f}",
-                        flush=True,
-                    )
-                    if rate > best_rate:
-                        best, best_rate = (workers, slots), rate
-                    break
-        finally:
-            pool.close()
-    evaluator.reset_stats()
+    with status_phase(
+        "tune",
+        f"tuning actor layout ({len(unique_layouts)} candidate layouts, {args.tune_seconds}s each)",
+    ) as ph:
+        for workers, slots in unique_layouts:
+            if stop.is_set() or time.monotonic() >= deadline:
+                break
+            log_status(
+                "tune", f"benchmarking layout actors={workers}, games_per_actor={slots}..."
+            )
+            seeds = np.random.default_rng(cfg["seed"]).integers(2**63, size=workers, dtype=np.int64)
+            pool = make_actors(engine, workers, slots, cfg, seeds, threads, nhwc_mode=False, v2=v2)
+            try:
+                seen = set()
+                warm_start = None
+                searches = leaves = 0
+                while not stop.is_set() and time.monotonic() < deadline:
+                    pool.check()
+                    msgs = pool.collect(cap, args.gather_ms, 0.05)
+                    if msgs:
+                        evaluator.serve(pool, msgs)
+                        seen.update(m[0] for m in msgs)
+                    now = time.monotonic()
+                    if len(seen) == workers and warm_start is None:
+                        warm_start = now
+                    if warm_start is None or now - warm_start < 1:
+                        continue
+                    searches += sum(m[2] for m in msgs)
+                    leaves += len(msgs) * getattr(pool, "rows_per_slot", slots)
+                    interval = now - warm_start - 1
+                    if interval >= args.tune_seconds:
+                        rate = searches / interval
+                        leaf_rate = leaves / interval
+                        print(
+                            f"selfplay_probe actors={workers} games_per_actor={slots} "
+                            f"real_searches_s={rate:.1f} leaves_s={leaf_rate:.1f}",
+                            flush=True,
+                        )
+                        if rate > best_rate:
+                            best, best_rate = (workers, slots), rate
+                        break
+            finally:
+                pool.close()
+        evaluator.reset_stats()
+        ph.done_detail = (
+            f"actors={best[0]}, games_per_actor={best[1]}, {best_rate:.1f} searches/s"
+        )
     print(
         f"selected actors={best[0]} games_per_actor={best[1]} measured_searches_s={best_rate:.1f}",
         flush=True,
@@ -452,9 +478,7 @@ def run_jax_tpu_loop(args, cfg, state, store, started, stop, engine, threads):
     is_drive = isinstance(store.remote, GoogleDriveRemote)
     cache_dir = Path(args.workdir) / "xla_cache"
     if is_drive:
-        n_restored = store.remote.sync_xla_cache_from_drive(cache_dir)
-        if n_restored:
-            print(f"xla_cache restored {n_restored} files from Drive", flush=True)
+        store.remote.sync_xla_cache_from_drive(cache_dir)
 
     device, compute_dtype, profile = configure_tpu_jax(
         args.workdir, args.dtype, device_name=args.device
@@ -542,6 +566,11 @@ def run_jax_tpu_loop(args, cfg, state, store, started, stop, engine, threads):
             pack_on_tpu=True,
         ).start()
 
+        log_status(
+            "startup",
+            f"ready; entering JAX/TPU training loop "
+            f"(total startup: {format_duration(time.monotonic() - started)})",
+        )
         last_log = time.monotonic()
         searched = leaves = batches = updates = 0
         infer_s = learn_s = idle_s = 0.0
@@ -615,9 +644,7 @@ def run_jax_tpu_loop(args, cfg, state, store, started, stop, engine, threads):
                     if hasattr(actors, "bump_eval_gen"):
                         actors.bump_eval_gen()
                 if is_drive and not xla_synced_after_compile:
-                    n_saved = store.remote.sync_xla_cache_to_drive(cache_dir)
-                    if n_saved:
-                        print(f"xla_cache backed up {n_saved} files to Drive", flush=True)
+                    store.remote.sync_xla_cache_to_drive(cache_dir)
                     xla_synced_after_compile = True
 
             elapsed = time.monotonic() - last_log
@@ -671,9 +698,7 @@ def run_jax_tpu_loop(args, cfg, state, store, started, stop, engine, threads):
         trainer.save(lock=replay_lock)
         trainer.poll(wait=True)
         if is_drive:
-            n_saved = store.remote.sync_xla_cache_to_drive(cache_dir)
-            if n_saved:
-                print(f"xla_cache synced {n_saved} files to Drive", flush=True)
+            store.remote.sync_xla_cache_to_drive(cache_dir)
         print(
             f"finished at step={trainer.step} games={trainer.completed} rows={trainer.total_rows}",
             flush=True,
@@ -702,6 +727,7 @@ def main():
     # Prevent PyTorch 2.5+ from autoloading torch_tpu (PrivateUse1) during CPU checkpoint I/O
     # or parity checks, which otherwise competes with JAX / torch_xla for libtpu.so.
     os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = "0"
+    log_status("startup", "starting lc0-from-scratch training...")
 
     import numpy as np
 
@@ -729,6 +755,11 @@ def main():
         threads = max(1, host_limits()[0] - 3)
     else:
         threads = host_limits()[0]
+    log_status(
+        "startup",
+        f"resolved backend={backend} device={device_name} preset={preset_name} "
+        f"engine={engine} threads={threads}",
+    )
 
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
@@ -761,15 +792,19 @@ def main():
             run_jax_tpu_loop(args, cfg, state, store, started, stop, engine, threads)
             return
         else:
-            import torch
-
             from checkpoints import Store
             from evaluator import LocalTorchEvaluator
             from hardware import Utilization, configure_device, layout
             from learner import LocalTorchLearner
 
-            torch.set_num_threads(2 if device_name == "cpu" else 1)
-            device, dtype = configure_device(device_name, args.dtype)
+            with status_phase(
+                "hardware", f"importing PyTorch and configuring {device_name} device"
+            ) as ph:
+                import torch
+
+                torch.set_num_threads(2 if device_name == "cpu" else 1)
+                device, dtype = configure_device(device_name, args.dtype)
+                ph.done_detail = f"device={device}, dtype={dtype}"
             remote = make_remote(args)
             store = Store(args.workdir, remote)
             utilization = Utilization(device)
@@ -816,6 +851,12 @@ def main():
             v2=v2,
         )
 
+        loop_label = "CPU benchmark" if args.cpu_only_benchmark else "PyTorch training"
+        log_status(
+            "startup",
+            f"ready; entering {loop_label} loop "
+            f"(total startup: {format_duration(time.monotonic() - started)})",
+        )
         bench_start = last_log = time.monotonic()
         searched = leaves = batches = updates = 0
         total_searched = total_leaves = total_batches = 0

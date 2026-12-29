@@ -5,6 +5,7 @@ import copy
 import numpy as np
 
 from encoding import MAX_LEGAL, N_ACTIONS, STATE_BYTES
+from status import status_phase
 
 
 class BaseEvaluator:
@@ -75,16 +76,19 @@ class LocalTorchEvaluator(BaseEvaluator):
         import torch
 
         super().__init__(cap, fixed_batch=device.type == "xla")
-        self.net = copy.deepcopy(net).eval().requires_grad_(False)
-        self.device = device
-        self.dtype = dtype
-        pin = device.type == "cuda"
-        self.states = torch.empty((cap, STATE_BYTES), dtype=torch.uint8, pin_memory=pin)
-        self.ids = torch.empty((cap, MAX_LEGAL), dtype=torch.int32, pin_memory=pin)
-        self.out = torch.empty((cap, MAX_LEGAL + 1), dtype=torch.float32, pin_memory=pin)
-        self.s = self.states.numpy()
-        self.a = self.ids.numpy()
-        self.y = self.out.numpy()
+        with status_phase(
+            "evaluator", f"initializing PyTorch evaluator (device={device}, cap={cap})"
+        ):
+            self.net = copy.deepcopy(net).eval().requires_grad_(False)
+            self.device = device
+            self.dtype = dtype
+            pin = device.type == "cuda"
+            self.states = torch.empty((cap, STATE_BYTES), dtype=torch.uint8, pin_memory=pin)
+            self.ids = torch.empty((cap, MAX_LEGAL), dtype=torch.int32, pin_memory=pin)
+            self.out = torch.empty((cap, MAX_LEGAL + 1), dtype=torch.float32, pin_memory=pin)
+            self.s = self.states.numpy()
+            self.a = self.ids.numpy()
+            self.y = self.out.numpy()
 
     def eval_batch(self, count, width):
         import torch

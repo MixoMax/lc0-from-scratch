@@ -30,6 +30,7 @@ from network_jax import (
     torch_state_dict_to_jax_params,
     unpack_packed_to_nhwc_np,
 )
+from status import format_duration, log_status, status_phase
 
 
 class TrainState(NamedTuple):
@@ -80,40 +81,44 @@ def _detect_profile(device):
 def configure_tpu_jax(workdir=None, dtype_name="auto", device_name="auto"):
     """Configure persistent XLA cache, select TPU device, and determine compute dtype."""
     os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = "0"
-    import jax
-    import jax.numpy as jnp
+    with status_phase(
+        "jax", f"configuring JAX/TPU runtime (device={device_name}, dtype={dtype_name})"
+    ) as ph:
+        import jax
+        import jax.numpy as jnp
 
-    from hardware import tpu_in_use_error
+        from hardware import tpu_in_use_error
 
-    if workdir is not None:
-        cache_dir = Path(workdir) / "xla_cache"
-        cache_dir.mkdir(parents=True, exist_ok=True)
-        jax.config.update("jax_compilation_cache_dir", str(cache_dir))
-        for key, val in (
-            ("jax_persistent_cache_min_entry_size_bytes", -1),
-            ("jax_persistent_cache_min_compile_time_secs", 0),
-        ):
-            try:
-                jax.config.update(key, val)
-            except Exception:
-                pass
+        if workdir is not None:
+            cache_dir = Path(workdir) / "xla_cache"
+            cache_dir.mkdir(parents=True, exist_ok=True)
+            jax.config.update("jax_compilation_cache_dir", str(cache_dir))
+            for key, val in (
+                ("jax_persistent_cache_min_entry_size_bytes", -1),
+                ("jax_persistent_cache_min_compile_time_secs", 0),
+            ):
+                try:
+                    jax.config.update(key, val)
+                except Exception:
+                    pass
 
-    try:
-        device = jax.devices("cpu")[0] if device_name == "cpu" else jax.devices()[0]
-    except Exception as exc:
-        err = tpu_in_use_error(exc)
-        if err is not None:
-            raise err from exc
-        raise
-    profile = _detect_profile(device)
-    if dtype_name == "fp32":
-        compute_dtype = jnp.float32
-    elif dtype_name == "bf16":
-        compute_dtype = jnp.bfloat16
-    elif dtype_name == "auto":
-        compute_dtype = jnp.float32 if profile["tier"] == "cpu" else jnp.bfloat16
-    else:
-        raise ValueError(f"TPU JAX backend supports dtype auto/bf16/fp32, got {dtype_name!r}")
+        try:
+            device = jax.devices("cpu")[0] if device_name == "cpu" else jax.devices()[0]
+        except Exception as exc:
+            err = tpu_in_use_error(exc)
+            if err is not None:
+                raise err from exc
+            raise
+        profile = _detect_profile(device)
+        if dtype_name == "fp32":
+            compute_dtype = jnp.float32
+        elif dtype_name == "bf16":
+            compute_dtype = jnp.bfloat16
+        elif dtype_name == "auto":
+            compute_dtype = jnp.float32 if profile["tier"] == "cpu" else jnp.bfloat16
+        else:
+            raise ValueError(f"TPU JAX backend supports dtype auto/bf16/fp32, got {dtype_name!r}")
+        ph.done_detail = f"device={device}, tier={profile['tier']}, dtype={compute_dtype}"
     return device, compute_dtype, profile
 
 
@@ -318,35 +323,45 @@ class JAXTrainer:
         self.profile = profile
         self.k_steps = int(self.cfg.get("k_steps", 8))
         self.rng = np.random.default_rng(self.cfg["seed"])
-        self.replay = Replay(self.cfg["capacity"])
+        with status_phase(
+            "replay", f"allocating replay buffer (capacity={self.cfg['capacity']:,})"
+        ):
+            self.replay = Replay(self.cfg["capacity"])
         self.step = 0
         self.credit = 0
         self.completed = 0
         self.capped = 0
         self.last_save = None
+        self._compiled_train = False
         self._jax = jax
         self._jnp = jnp
         self._tree_util = tree_util
 
-        params_np = init_v2_params(
-            width=self.cfg["width"],
-            blocks=self.cfg["blocks"],
-            key_size=self.cfg.get("key_size"),
-            se_channels=self.cfg.get("se_channels"),
-            seed=self.cfg["seed"],
-        )
-        ema_np = tree_util.tree_map(lambda a: a.copy(), params_np)
-        m_np = tree_util.tree_map(lambda a: np.zeros_like(a, dtype=np.float32), params_np)
-        v_np = tree_util.tree_map(lambda a: np.zeros_like(a, dtype=np.float32), params_np)
-        self.param_count = count_params(params_np)
+        with status_phase(
+            "model",
+            f"initializing v2 model parameters "
+            f"(width={self.cfg['width']}, blocks={self.cfg['blocks']}) on {device}",
+        ) as ph:
+            params_np = init_v2_params(
+                width=self.cfg["width"],
+                blocks=self.cfg["blocks"],
+                key_size=self.cfg.get("key_size"),
+                se_channels=self.cfg.get("se_channels"),
+                seed=self.cfg["seed"],
+            )
+            ema_np = tree_util.tree_map(lambda a: a.copy(), params_np)
+            m_np = tree_util.tree_map(lambda a: np.zeros_like(a, dtype=np.float32), params_np)
+            v_np = tree_util.tree_map(lambda a: np.zeros_like(a, dtype=np.float32), params_np)
+            self.param_count = count_params(params_np)
 
-        self.state = TrainState(
-            params=jax.device_put(params_np, device),
-            ema_params=jax.device_put(ema_np, device),
-            m=jax.device_put(m_np, device),
-            v=jax.device_put(v_np, device),
-            step=jax.device_put(jnp.array(0, dtype=jnp.int32), device),
-        )
+            self.state = TrainState(
+                params=jax.device_put(params_np, device),
+                ema_params=jax.device_put(ema_np, device),
+                m=jax.device_put(m_np, device),
+                v=jax.device_put(v_np, device),
+                step=jax.device_put(jnp.array(0, dtype=jnp.int32), device),
+            )
+            ph.done_detail = f"{self.param_count:,} params"
         if state is not None:
             self.load_snapshot(state)
         self._train_fn = make_train_k_steps_fn(self.cfg, compute_dtype, self.k_steps)
@@ -393,8 +408,23 @@ class JAXTrainer:
             sb_dev = self._tree_util.tree_map(
                 lambda a: self._jax.device_put(np.ascontiguousarray(a), self.device), super_batch
             )
+        t_compile = None
+        if not self._compiled_train:
+            t_compile = time.monotonic()
+            log_status(
+                "jax",
+                f"compiling/loading training kernel "
+                f"(k_steps={self.k_steps}, batch={self.cfg['batch']})...",
+            )
         self.state, metrics_dev = self._train_fn(self.state, sb_dev)
         metrics_np = self._jax.device_get(metrics_dev)
+        if t_compile is not None:
+            self._compiled_train = True
+            log_status(
+                "jax",
+                f"finished compiling/loading training kernel in "
+                f"{format_duration(time.monotonic() - t_compile)}",
+            )
         metrics = {k: float(v) for k, v in metrics_np.items()}
         skipped = int(round(metrics["skipped"]))
         advanced = max(0, self.k_steps - skipped)
@@ -432,36 +462,42 @@ class JAXTrainer:
     def load_snapshot(self, state):
         if state.get("format") != 2:
             raise ValueError(f"JAXTrainer expects checkpoint format 2, got {state.get('format')}")
-        ema_np = torch_state_dict_to_jax_params(state["model"])
-        params_np = (
-            torch_state_dict_to_jax_params(state["train_model"])
-            if "train_model" in state
-            else self._tree_util.tree_map(lambda a: a.copy(), ema_np)
-        )
-        m_np = (
-            torch_state_dict_to_jax_params(state["opt_m"])
-            if "opt_m" in state
-            else self._tree_util.tree_map(lambda a: np.zeros_like(a, dtype=np.float32), params_np)
-        )
-        v_np = (
-            torch_state_dict_to_jax_params(state["opt_v"])
-            if "opt_v" in state
-            else self._tree_util.tree_map(lambda a: np.zeros_like(a, dtype=np.float32), params_np)
-        )
-        step_val = int(state["step"])
-        self.state = TrainState(
-            params=self._jax.device_put(params_np, self.device),
-            ema_params=self._jax.device_put(ema_np, self.device),
-            m=self._jax.device_put(m_np, self.device),
-            v=self._jax.device_put(v_np, self.device),
-            step=self._jax.device_put(self._jnp.array(step_val, dtype=self._jnp.int32), self.device),
-        )
-        self.step = step_val
-        self.credit = int(state["credit"])
-        self.completed = int(state["games"])
-        self.capped = int(state["capped"])
-        if "numpy_rng" in state and state["numpy_rng"] is not None:
-            self.rng.bit_generator.state = state["numpy_rng"]
+        with status_phase(
+            "checkpoint", f"transferring checkpoint weights and optimizer state to {self.device}"
+        ) as ph:
+            ema_np = torch_state_dict_to_jax_params(state["model"])
+            params_np = (
+                torch_state_dict_to_jax_params(state["train_model"])
+                if "train_model" in state
+                else self._tree_util.tree_map(lambda a: a.copy(), ema_np)
+            )
+            m_np = (
+                torch_state_dict_to_jax_params(state["opt_m"])
+                if "opt_m" in state
+                else self._tree_util.tree_map(lambda a: np.zeros_like(a, dtype=np.float32), params_np)
+            )
+            v_np = (
+                torch_state_dict_to_jax_params(state["opt_v"])
+                if "opt_v" in state
+                else self._tree_util.tree_map(lambda a: np.zeros_like(a, dtype=np.float32), params_np)
+            )
+            step_val = int(state["step"])
+            self.state = TrainState(
+                params=self._jax.device_put(params_np, self.device),
+                ema_params=self._jax.device_put(ema_np, self.device),
+                m=self._jax.device_put(m_np, self.device),
+                v=self._jax.device_put(v_np, self.device),
+                step=self._jax.device_put(
+                    self._jnp.array(step_val, dtype=self._jnp.int32), self.device
+                ),
+            )
+            self.step = step_val
+            self.credit = int(state["credit"])
+            self.completed = int(state["games"])
+            self.capped = int(state["capped"])
+            if "numpy_rng" in state and state["numpy_rng"] is not None:
+                self.rng.bit_generator.state = state["numpy_rng"]
+            ph.done_detail = f"step={step_val}"
         if self.store is not None:
             self.replay.restore(self.store.refs, self.store.shards, state["rows"])
 
@@ -531,14 +567,21 @@ class JAXEvaluator:
             return prepare_v2_infer_params(p, compute_dtype=compute_dtype, mode=mode)
 
         self._prep_fn = prep_fn
-        self.params = self._prep_fn(params)
+        self._compiled_buckets = set()
+        self._compiling_buckets = {}
+        with status_phase(
+            "evaluator",
+            f"preparing JAX evaluator (infer_mode={self.infer_mode}, cap={self.cap}, "
+            f"packed_h2d={self.packed_input})",
+        ):
+            self.params = self._prep_fn(params)
 
-        if self.packed_input:
-            self._s = np.empty((self.cap, STATE_BYTES), dtype=np.uint8)
-        else:
-            self._s = np.empty((self.cap, 8, 8, 64), dtype=np.int8)
-        self._a = np.full((self.cap, MAX_LEGAL), N_ACTIONS, dtype=np.uint16)
-        self.total_legal = 0
+            if self.packed_input:
+                self._s = np.empty((self.cap, STATE_BYTES), dtype=np.uint8)
+            else:
+                self._s = np.empty((self.cap, 8, 8, 64), dtype=np.int8)
+            self._a = np.full((self.cap, MAX_LEGAL), N_ACTIONS, dtype=np.uint16)
+            self.total_legal = 0
 
         def _make_infer_fn(w_bucket):
             @jax.jit
@@ -609,6 +652,13 @@ class JAXEvaluator:
                 states[base:end], legal_ids[base:end], widest=widest
             )
             bucket = self._pick_bucket(eff_w)
+            if bucket not in self._compiled_buckets and bucket not in self._compiling_buckets:
+                self._compiling_buckets[bucket] = time.monotonic()
+                log_status(
+                    "jax",
+                    f"compiling/loading inference kernel "
+                    f"(bucket={bucket}, infer_mode={self.infer_mode}, batch={self.cap})...",
+                )
             fut = self._infer_fns[bucket](self.params, s_in, a_in)
             futures.append((base, end, eff_w, bucket, fut))
         return (slot_idx, futures)
@@ -629,6 +679,14 @@ class JAXEvaluator:
         target = actors.views[slot_idx][2]
         for base, end, eff_w, bucket, fut in futures:
             out = np.asarray(fut)
+            if bucket in self._compiling_buckets:
+                t0 = self._compiling_buckets.pop(bucket)
+                self._compiled_buckets.add(bucket)
+                log_status(
+                    "jax",
+                    f"finished compiling/loading inference kernel (bucket={bucket}) in "
+                    f"{format_duration(time.monotonic() - t0)}",
+                )
             count = end - base
             target[base:end, :eff_w] = out[:count, :eff_w]
             target[base:end, MAX_LEGAL] = out[:count, bucket]
@@ -667,7 +725,22 @@ class JAXEvaluator:
             if count < self.cap:
                 self._s[count:] = self._s[count - 1]
                 self._a[count:] = self._a[count - 1]
+            if bucket not in self._compiled_buckets and bucket not in self._compiling_buckets:
+                self._compiling_buckets[bucket] = time.monotonic()
+                log_status(
+                    "jax",
+                    f"compiling/loading inference kernel "
+                    f"(bucket={bucket}, infer_mode={self.infer_mode}, batch={self.cap})...",
+                )
             out = np.asarray(self._infer_fns[bucket](self.params, self._s, self._a))
+            if bucket in self._compiling_buckets:
+                t0 = self._compiling_buckets.pop(bucket)
+                self._compiled_buckets.add(bucket)
+                log_status(
+                    "jax",
+                    f"finished compiling/loading inference kernel (bucket={bucket}) in "
+                    f"{format_duration(time.monotonic() - t0)}",
+                )
             for idx, src, dst in spans:
                 target = actors.views[idx][2]
                 target[src, :width] = out[dst, :width]
@@ -834,34 +907,35 @@ def run_tpu_selftest(args, cfg):
         flush=True,
     )
 
-    params_np = init_v2_params(width, blocks, key_size=key_size, se_channels=se_channels, seed=42)
-    n_params = count_params(params_np)
-    torch_sd = jax_params_to_torch_state_dict(params_np)
-    torch_net = ChessNetV2(width, blocks, key_size=key_size, se_channels=se_channels).eval()
-    torch_net.load_state_dict(torch_sd)
-    rt_params = torch_state_dict_to_jax_params(torch_net.state_dict())
+    with status_phase("selftest", "running JAX/PyTorch parity check"):
+        params_np = init_v2_params(width, blocks, key_size=key_size, se_channels=se_channels, seed=42)
+        n_params = count_params(params_np)
+        torch_sd = jax_params_to_torch_state_dict(params_np)
+        torch_net = ChessNetV2(width, blocks, key_size=key_size, se_channels=se_channels).eval()
+        torch_net.load_state_dict(torch_sd)
+        rt_params = torch_state_dict_to_jax_params(torch_net.state_dict())
 
-    rt_max_diff = max(
-        float(np.max(np.abs(a - b)))
-        for a, b in zip(jax.tree_util.tree_leaves(params_np), jax.tree_util.tree_leaves(rt_params))
-    )
+        rt_max_diff = max(
+            float(np.max(np.abs(a - b)))
+            for a, b in zip(jax.tree_util.tree_leaves(params_np), jax.tree_util.tree_leaves(rt_params))
+        )
 
-    # Parity check in FP32 on random packed positions (testing on-device unpack too).
-    rng = np.random.default_rng(0)
-    packed = rng.integers(0, 256, size=(8, 332), dtype=np.uint8)
-    with torch.inference_mode():
-        t_pol, t_wdl, t_soft, t_mlh = torch_net(torch.from_numpy(packed), return_aux=True)
-    params_dev_fp32 = jax.device_put(params_np, device)
-    j_pol, j_wdl, j_soft, j_mlh = forward_v2(
-        params_dev_fp32, jax.device_put(packed, device), compute_dtype=jnp.float32, return_aux=True
-    )
-    parity = {
-        "policy": float(np.max(np.abs(t_pol.numpy() - np.asarray(j_pol)))),
-        "wdl": float(np.max(np.abs(t_wdl.numpy() - np.asarray(j_wdl)))),
-        "soft_policy": float(np.max(np.abs(t_soft.numpy() - np.asarray(j_soft)))),
-        "mlh": float(np.max(np.abs(t_mlh.numpy() - np.asarray(j_mlh)))),
-        "bridge_roundtrip": rt_max_diff,
-    }
+        # Parity check in FP32 on random packed positions (testing on-device unpack too).
+        rng = np.random.default_rng(0)
+        packed = rng.integers(0, 256, size=(8, 332), dtype=np.uint8)
+        with torch.inference_mode():
+            t_pol, t_wdl, t_soft, t_mlh = torch_net(torch.from_numpy(packed), return_aux=True)
+        params_dev_fp32 = jax.device_put(params_np, device)
+        j_pol, j_wdl, j_soft, j_mlh = forward_v2(
+            params_dev_fp32, jax.device_put(packed, device), compute_dtype=jnp.float32, return_aux=True
+        )
+        parity = {
+            "policy": float(np.max(np.abs(t_pol.numpy() - np.asarray(j_pol)))),
+            "wdl": float(np.max(np.abs(t_wdl.numpy() - np.asarray(j_wdl)))),
+            "soft_policy": float(np.max(np.abs(t_soft.numpy() - np.asarray(j_soft)))),
+            "mlh": float(np.max(np.abs(t_mlh.numpy() - np.asarray(j_mlh)))),
+            "bridge_roundtrip": rt_max_diff,
+        }
 
     # Inference benchmarks across all modes (pure device + host round-trip + parity).
     params_dev = jax.device_put(params_np, device)
@@ -938,41 +1012,45 @@ def run_tpu_selftest(args, cfg):
     infer_mfu = 100.0 * infer_tflops / max(profile["peak_tflops"], 1e-6)
 
     # Train k-steps benchmark (packed uint8/uint16 inputs unpacked on TPU).
-    train_fn = make_train_k_steps_fn(cfg, compute_dtype, k_steps, donate_batch=False)
-    m_np = jax.tree_util.tree_map(lambda a: np.zeros_like(a, dtype=np.float32), params_np)
-    v_np = jax.tree_util.tree_map(lambda a: np.zeros_like(a, dtype=np.float32), params_np)
-    st = TrainState(
-        params=jax.device_put(params_np, device),
-        ema_params=jax.device_put(params_np, device),
-        m=jax.device_put(m_np, device),
-        v=jax.device_put(v_np, device),
-        step=jax.device_put(jnp.array(0, dtype=jnp.int32), device),
-    )
-    sb = {
-        "states": jnp.zeros((k_steps, train_batch, STATE_BYTES), dtype=jnp.uint8),
-        "actions": jnp.tile(jnp.arange(MAX_LEGAL, dtype=jnp.uint16), (k_steps, train_batch, 1)),
-        "visits": jnp.ones((k_steps, train_batch, MAX_LEGAL), dtype=jnp.uint16),
-        "wdl": jnp.full((k_steps, train_batch, 3), 1.0 / 3.0, dtype=jnp.float32),
-        "q_root": jnp.zeros((k_steps, train_batch), dtype=jnp.float32),
-        "moves_left": jnp.full((k_steps, train_batch), 40, dtype=jnp.uint16),
-        "flags": jnp.full((k_steps, train_batch), 3, dtype=jnp.uint8),
-    }
-    t0 = time.perf_counter()
-    st, met = train_fn(st, sb)
-    jax.device_get(met)
-    train_compile_s = time.perf_counter() - t0
-    t_times = []
-    for _ in range(3):
-        t = time.perf_counter()
+    with status_phase(
+        "selftest",
+        f"compiling and benchmarking training kernel (k_steps={k_steps}, batch={train_batch})",
+    ):
+        train_fn = make_train_k_steps_fn(cfg, compute_dtype, k_steps, donate_batch=False)
+        m_np = jax.tree_util.tree_map(lambda a: np.zeros_like(a, dtype=np.float32), params_np)
+        v_np = jax.tree_util.tree_map(lambda a: np.zeros_like(a, dtype=np.float32), params_np)
+        st = TrainState(
+            params=jax.device_put(params_np, device),
+            ema_params=jax.device_put(params_np, device),
+            m=jax.device_put(m_np, device),
+            v=jax.device_put(v_np, device),
+            step=jax.device_put(jnp.array(0, dtype=jnp.int32), device),
+        )
+        sb = {
+            "states": jnp.zeros((k_steps, train_batch, STATE_BYTES), dtype=jnp.uint8),
+            "actions": jnp.tile(jnp.arange(MAX_LEGAL, dtype=jnp.uint16), (k_steps, train_batch, 1)),
+            "visits": jnp.ones((k_steps, train_batch, MAX_LEGAL), dtype=jnp.uint16),
+            "wdl": jnp.full((k_steps, train_batch, 3), 1.0 / 3.0, dtype=jnp.float32),
+            "q_root": jnp.zeros((k_steps, train_batch), dtype=jnp.float32),
+            "moves_left": jnp.full((k_steps, train_batch), 40, dtype=jnp.uint16),
+            "flags": jnp.full((k_steps, train_batch), 3, dtype=jnp.uint8),
+        }
+        t0 = time.perf_counter()
         st, met = train_fn(st, sb)
         jax.device_get(met)
-        t_times.append(time.perf_counter() - t)
-    train_ms = 1000.0 * float(np.median(t_times))
-    train_pos_s = (k_steps * train_batch) / (train_ms / 1000.0)
-    train_tflops = (
-        train_pos_s * estimate_flops_per_pos(width, blocks, key_size, se_channels, train=True) / 1e12
-    )
-    train_mfu = 100.0 * train_tflops / max(profile["peak_tflops"], 1e-6)
+        train_compile_s = time.perf_counter() - t0
+        t_times = []
+        for _ in range(3):
+            t = time.perf_counter()
+            st, met = train_fn(st, sb)
+            jax.device_get(met)
+            t_times.append(time.perf_counter() - t)
+        train_ms = 1000.0 * float(np.median(t_times))
+        train_pos_s = (k_steps * train_batch) / (train_ms / 1000.0)
+        train_tflops = (
+            train_pos_s * estimate_flops_per_pos(width, blocks, key_size, se_channels, train=True) / 1e12
+        )
+        train_mfu = 100.0 * train_tflops / max(profile["peak_tflops"], 1e-6)
 
     summary = {
         "tier": profile["tier"],

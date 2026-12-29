@@ -5,6 +5,8 @@ import math
 
 import numpy as np
 
+from status import status_phase
+
 
 def _scheduled_lr(cfg, step):
     fraction = min(1.0, max(0, step - 100) / cfg["decay_steps"])
@@ -195,26 +197,30 @@ class LocalTorchLearner(BaseLearner):
         self.dtype = dtype
         torch.manual_seed(cfg["seed"])
         self.rng = np.random.default_rng(cfg["seed"])
-        net = build_model(cfg)
-        if device.type == "xla":
-            net = net.to(device)
-        else:
-            net = net.to(device, memory_format=torch.channels_last)
-        if state:
-            if state.get("format") == 2:
-                net.load_state_dict(state.get("train_model", state["model"]))
-            else:
-                net.load_state_dict(state["model"])
-        self.net = net
-
         self.ema_decay = float(cfg.get("ema_decay", 0.995 if self.arch == "v2" else 0.0))
-        if self.arch == "v2" and self.ema_decay > 0.0:
-            ema_net = copy.deepcopy(net).eval().requires_grad_(False)
-            if state and state.get("format") == 2:
-                ema_net.load_state_dict(state["model"])
-            self.ema_net = ema_net
-        else:
-            self.ema_net = None
+        with status_phase(
+            "model", f"building and initializing {self.arch} model on {device}"
+        ) as ph:
+            net = build_model(cfg)
+            if device.type == "xla":
+                net = net.to(device)
+            else:
+                net = net.to(device, memory_format=torch.channels_last)
+            if state:
+                if state.get("format") == 2:
+                    net.load_state_dict(state.get("train_model", state["model"]))
+                else:
+                    net.load_state_dict(state["model"])
+            self.net = net
+
+            if self.arch == "v2" and self.ema_decay > 0.0:
+                ema_net = copy.deepcopy(net).eval().requires_grad_(False)
+                if state and state.get("format") == 2:
+                    ema_net.load_state_dict(state["model"])
+                self.ema_net = ema_net
+            else:
+                self.ema_net = None
+            ph.done_detail = f"{sum(p.numel() for p in net.parameters()):,} params"
 
         n, games, cap, micro = layout_fn(args, cfg, net, device, dtype)
         self.actors = n
@@ -240,18 +246,21 @@ class LocalTorchLearner(BaseLearner):
             )
         self.scaler = torch.amp.GradScaler("cuda", enabled=dtype == torch.float16)
         self.step = self.credit = self.completed = self.capped = 0
-        self.replay = Replay(cfg["capacity"])
+        with status_phase("replay", f"allocating replay buffer (capacity={cfg['capacity']:,})"):
+            self.replay = Replay(cfg["capacity"])
         if state:
-            self.opt.load_state_dict(state["optimizer"])
-            if self.scaler.is_enabled() and state.get("scaler"):
-                self.scaler.load_state_dict(state["scaler"])
-            self.step, self.credit, self.completed, self.capped = (
-                state[k] for k in ("step", "credit", "games", "capped")
-            )
-            self.rng.bit_generator.state = state["numpy_rng"]
-            torch.set_rng_state(state["torch_rng"])
-            if device.type == "cuda" and state.get("cuda_rng") is not None:
-                torch.cuda.set_rng_state(state["cuda_rng"], device)
+            with status_phase("checkpoint", "restoring optimizer and RNG state") as ph:
+                self.opt.load_state_dict(state["optimizer"])
+                if self.scaler.is_enabled() and state.get("scaler"):
+                    self.scaler.load_state_dict(state["scaler"])
+                self.step, self.credit, self.completed, self.capped = (
+                    state[k] for k in ("step", "credit", "games", "capped")
+                )
+                self.rng.bit_generator.state = state["numpy_rng"]
+                torch.set_rng_state(state["torch_rng"])
+                if device.type == "cuda" and state.get("cuda_rng") is not None:
+                    torch.cuda.set_rng_state(state["cuda_rng"], device)
+                ph.done_detail = f"step={self.step}"
             self.replay.restore(store.refs, store.shards, state["rows"])
         self.last_save = None
 
