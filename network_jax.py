@@ -320,13 +320,11 @@ def prepare_v2_infer_params(params, compute_dtype=None, mode="winograd-int8"):
         ),
         axis=0,
     ).astype(dtype)
-    key_size = int(qk_w.shape[1] // 2)
-
     return {
         "stem": {"w": stem_w, "b": stem_b},
         "tower": tower,
         "final_norm": prep_norm(params["final_norm"]),
-        "heads": {"w": heads_w, "b": heads_b, "key_size": key_size},
+        "heads": {"w": heads_w, "b": heads_b},
         "val_norm": prep_norm(params["val_norm"]),
         "val_fc1": {
             "w": params["val_fc1"]["w"].astype(dtype),
@@ -365,7 +363,10 @@ def forward_v2_infer(
     pair_idx = jnp.asarray(PAIR_IDX, dtype=jnp.int32)
     promo_from_idx = jnp.asarray(PROMO_FROM_IDX, dtype=jnp.int32)
     promo_to_idx = jnp.asarray(PROMO_TO_IDX, dtype=jnp.int32)
-    key_size = int(infer_params["heads"]["key_size"])
+    heads_out_dim = int(infer_params["heads"]["w"].shape[1])
+    if heads_out_dim <= 16 or (heads_out_dim - 16) % 2 != 0:
+        raise ValueError(f"unexpected fused heads output dim {heads_out_dim}")
+    key_size = (heads_out_dim - 16) // 2
     scale = key_size**-0.5
 
     def rmsnorm(x, p, eps=1e-6):
