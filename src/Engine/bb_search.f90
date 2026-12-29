@@ -658,12 +658,17 @@ contains
         end do
     end function descend_to_leaf
 
-    subroutine finish_game(g, val_in, capped)
+    subroutine finish_game(g, val_in, capped, adjudicated)
         type(GameState), intent(inout) :: g
         real(real32), intent(in) :: val_in
         logical, intent(in) :: capped
+        logical, intent(in), optional :: adjudicated
         integer(int32) :: n_rows, width, j, nm, final_turn
         real(real32) :: val, v, uncertain
+        logical :: is_adj
+
+        is_adj = .false.
+        if (present(adjudicated)) is_adj = adjudicated
 
         if (g%n_rows <= 0) then
             ! Do NOT clear g%has_finished: preserve a previously completed game if a 0-row
@@ -731,8 +736,14 @@ contains
                 g%fin%wdl(1, j) = max(v, 0.0_real32)
                 g%fin%wdl(2, j) = 1.0_real32 - abs(v)
                 g%fin%wdl(3, j) = max(-v, 0.0_real32)
-                g%fin%moves_left(j) = int(n_rows - j, int16)
-                g%fin%flags(j) = ior(g%row_flags(j), 2_int8)
+                if (is_adj) then
+                    ! Keep mlh_mask=0 on adjudicated games so MLH trains only on true terminal lengths.
+                    g%fin%moves_left(j) = 0_int16
+                    g%fin%flags(j) = g%row_flags(j)
+                else
+                    g%fin%moves_left(j) = int(n_rows - j, int16)
+                    g%fin%flags(j) = ior(g%row_flags(j), 2_int8)
+                end if
             end if
         end do
 
@@ -789,9 +800,9 @@ contains
             end if
             if (g%resign_streak >= g%resign_plies) then
                 if (g%b%turn == g%resign_side) then
-                    call finish_game(g, -1.0_real32, .false.)
+                    call finish_game(g, -1.0_real32, .false., adjudicated=.true.)
                 else
-                    call finish_game(g, 1.0_real32, .false.)
+                    call finish_game(g, 1.0_real32, .false., adjudicated=.true.)
                 end if
                 finished_game = .true.
                 return
@@ -803,7 +814,7 @@ contains
             g%b%halfmove >= g%draw_adj_halfmove .and. abs(q_root) <= g%draw_adj_threshold) then
             g%draw_streak = g%draw_streak + 1
             if (g%draw_streak >= g%draw_adj_plies) then
-                call finish_game(g, 0.0_real32, .false.)
+                call finish_game(g, 0.0_real32, .false., adjudicated=.true.)
                 finished_game = .true.
                 return
             end if
@@ -923,6 +934,7 @@ contains
 
         integer(int32) :: root, node, occ, m, i, parent, e_idx, best_k, child, slot, fe, k
         integer(int32) :: moves(MAX_LEGAL), n_moves
+        integer(int16) :: tmp_ids(CACHE_MAX_NM)
         integer(int64) :: ck
         real(real32)   :: p_sum, p_inv
         logical :: is_term, finished_game, found, use_cache
@@ -1017,7 +1029,7 @@ contains
                                 g%nodes(node)%n_moves = int(n_moves, int16)
                                 g%nodes(node)%expanded = 1_int8
                                 g%nodes(node)%v = tc%entries(slot)%val
-                                call fill_move_ids(g%b, moves, n_moves, ids_out(:, 1))
+                                call fill_move_ids(g%b, moves, n_moves, tmp_ids)
                                 p_sum = 0.0_real32
                                 do k = 1, n_moves
                                     p_sum = p_sum + real(tc%entries(slot)%priors(k), real32)
@@ -1029,7 +1041,7 @@ contains
                                 end if
                                 do k = 0, n_moves - 1
                                     g%edges(fe + k)%move = moves(k + 1)
-                                    g%edges(fe + k)%action_id = ids_out(k + 1, 1)
+                                    g%edges(fe + k)%action_id = tmp_ids(k + 1)
                                     g%edges(fe + k)%child = 0
                                     g%edges(fe + k)%n = 0
                                     g%edges(fe + k)%in_flight = 0
