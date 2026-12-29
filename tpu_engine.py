@@ -131,7 +131,7 @@ def legal_logits_jax(policy, ids):
     return jnp.where(ids == N_ACTIONS, -1e9, gathered)
 
 
-def loss_fn(params, batch, cfg, compute_dtype):
+def loss_fn(params, batch, cfg, compute_dtype, pol_denom=None, mlh_denom=None, val_scale=1.0):
     """Combined ChessNetV2 training loss in FP32.
 
     Standardized auxiliary targets/weights:
@@ -139,6 +139,9 @@ def loss_fn(params, batch, cfg, compute_dtype):
       - Q-mixed WDL CE: blend weight ``cfg.get("q_weight", 0.3)``
       - MLH Huber: target = ``moves_left / 100.0``, ``delta = 0.5``,
         weight ``cfg.get("mlh_weight", 0.05)``
+
+    Optional ``pol_denom``, ``mlh_denom``, and ``val_scale`` support exact
+    multi-microbatch gradient accumulation.
     """
     import jax
     import jax.numpy as jnp
@@ -151,8 +154,10 @@ def loss_fn(params, batch, cfg, compute_dtype):
     flags = batch["flags"].astype(jnp.uint32)
     policy_mask = (flags & 1).astype(jnp.float32)
     mlh_mask = ((flags & 2) > 0).astype(jnp.float32)
-    pol_denom = jnp.maximum(jnp.sum(policy_mask), 1.0)
-    mlh_denom = jnp.maximum(jnp.sum(mlh_mask), 1.0)
+    if pol_denom is None:
+        pol_denom = jnp.maximum(jnp.sum(policy_mask), 1.0)
+    if mlh_denom is None:
+        mlh_denom = jnp.maximum(jnp.sum(mlh_mask), 1.0)
 
     visits = jnp.where(actions == N_ACTIONS, 0.0, jnp.maximum(batch["visits"].astype(jnp.float32), 0.0))
     pi = visits / jnp.maximum(jnp.sum(visits, axis=1, keepdims=True), 1e-8)
@@ -172,7 +177,7 @@ def loss_fn(params, batch, cfg, compute_dtype):
     q_weight = float(cfg.get("q_weight", 0.3))
     z_target = (1.0 - q_weight) * batch["wdl"].astype(jnp.float32) + q_weight * q_wdl
     log_v = jax.nn.log_softmax(wdl_logits.astype(jnp.float32), axis=1)
-    val_loss = -jnp.mean(jnp.sum(z_target * log_v, axis=1))
+    val_loss = -jnp.mean(jnp.sum(z_target * log_v, axis=1)) * val_scale
 
     # Standardized MLH target = moves_left / 100.0, Huber delta = 0.5, weight = 0.05.
     target_mlh = batch["moves_left"].astype(jnp.float32) / 100.0
@@ -203,12 +208,16 @@ def make_train_k_steps_fn(cfg, compute_dtype, k_steps, donate_batch=True):
     clip_norm = 1.0
     k_steps = int(k_steps)
 
-    val_and_grad = jax.value_and_grad(
-        lambda p, b: loss_fn(p, b, cfg, compute_dtype), has_aux=True
-    )
-    donate = (0, 1) if donate_batch else (0,)
+    batch_size = int(cfg["batch"])
+    use_accum2 = batch_size >= 4096 and batch_size % 2 == 0
+    half = batch_size // 2
 
-    @functools.partial(jax.jit, donate_argnums=donate)
+    val_and_grad = jax.value_and_grad(
+        lambda p, b, pd, md, vs: loss_fn(p, b, cfg, compute_dtype, pd, md, vs), has_aux=True
+    )
+
+    # Donate only state (arg 0); super_batch is read-only inside body_fn and XLA warns if donated.
+    @functools.partial(jax.jit, donate_argnums=(0,))
     def train_k_steps(state, super_batch):
         zero = jnp.zeros((), dtype=jnp.float32)
         init_metrics = {
@@ -225,10 +234,28 @@ def make_train_k_steps_fn(cfg, compute_dtype, k_steps, donate_batch=True):
         def body_fn(i, carry):
             st, acc = carry
             mb = tree_util.tree_map(lambda a: a[i], super_batch)
-            (loss, (pol_loss, soft_pol_loss, val_loss, mlh_loss)), grads = val_and_grad(
-                st.params, mb
-            )
-            grads = tree_util.tree_map(lambda g: g.astype(jnp.float32), grads)
+            if use_accum2:
+                # Exact 2-microbatch gradient accumulation halves peak HBM to avoid XLA auto-remat.
+                flags_full = mb["flags"].astype(jnp.uint32)
+                pol_d = jnp.maximum(jnp.sum((flags_full & 1).astype(jnp.float32)), 1.0)
+                mlh_d = jnp.maximum(jnp.sum(((flags_full & 2) > 0).astype(jnp.float32)), 1.0)
+                mb0 = tree_util.tree_map(lambda a: a[:half], mb)
+                mb1 = tree_util.tree_map(lambda a: a[half:], mb)
+                (l0, a0), g0 = val_and_grad(st.params, mb0, pol_d, mlh_d, 0.5)
+                (l1, a1), g1 = val_and_grad(st.params, mb1, pol_d, mlh_d, 0.5)
+                loss = l0 + l1
+                pol_loss = a0[0] + a1[0]
+                soft_pol_loss = a0[1] + a1[1]
+                val_loss = a0[2] + a1[2]
+                mlh_loss = a0[3] + a1[3]
+                grads = tree_util.tree_map(
+                    lambda x, y: x.astype(jnp.float32) + y.astype(jnp.float32), g0, g1
+                )
+            else:
+                (loss, (pol_loss, soft_pol_loss, val_loss, mlh_loss)), grads = val_and_grad(
+                    st.params, mb, None, None, 1.0
+                )
+                grads = tree_util.tree_map(lambda g: g.astype(jnp.float32), grads)
             sq_sum = sum(jnp.sum(jnp.square(g)) for g in tree_util.tree_leaves(grads))
             gn = jnp.sqrt(sq_sum)
 
@@ -553,37 +580,14 @@ class JAXEvaluator:
         if self.width_buckets[-1] != MAX_LEGAL:
             self.width_buckets = self.width_buckets + (MAX_LEGAL,)
 
-        if infer_mode == "auto":
-            self.infer_mode = "winograd-int8" if compute_dtype == jnp.bfloat16 else "bf16"
-        elif infer_mode in INFER_MODES:
-            self.infer_mode = infer_mode
-        else:
-            raise ValueError(f"unknown infer_mode {infer_mode!r}; expected 'auto' or {INFER_MODES}")
+        def _make_prep_fn(m):
+            @jax.jit
+            def prep_fn(p):
+                return prepare_v2_infer_params(p, compute_dtype=compute_dtype, mode=m)
 
-        mode = self.infer_mode
+            return prep_fn
 
-        @jax.jit
-        def prep_fn(p):
-            return prepare_v2_infer_params(p, compute_dtype=compute_dtype, mode=mode)
-
-        self._prep_fn = prep_fn
-        self._compiled_buckets = set()
-        self._compiling_buckets = {}
-        with status_phase(
-            "evaluator",
-            f"preparing JAX evaluator (infer_mode={self.infer_mode}, cap={self.cap}, "
-            f"packed_h2d={self.packed_input})",
-        ):
-            self.params = self._prep_fn(params)
-
-            if self.packed_input:
-                self._s = np.empty((self.cap, STATE_BYTES), dtype=np.uint8)
-            else:
-                self._s = np.empty((self.cap, 8, 8, 64), dtype=np.int8)
-            self._a = np.full((self.cap, MAX_LEGAL), N_ACTIONS, dtype=np.uint16)
-            self.total_legal = 0
-
-        def _make_infer_fn(w_bucket):
+        def _make_infer_fn(w_bucket, m):
             @jax.jit
             def infer_fn(infer_p, states_in, legal_ids_u16):
                 ids_slice = legal_ids_u16 if w_bucket == MAX_LEGAL else legal_ids_u16[:, :w_bucket]
@@ -592,12 +596,79 @@ class JAXEvaluator:
                     states_in,
                     legal_ids=ids_slice,
                     compute_dtype=compute_dtype,
-                    mode=mode,
+                    mode=m,
                 )
 
             return infer_fn
 
-        self._infer_fns = {w: _make_infer_fn(w) for w in self.width_buckets}
+        self._compiled_buckets = set()
+        self._compiling_buckets = {}
+        reused_fns = {}
+        reused_params = None
+
+        if infer_mode == "auto":
+            if compute_dtype != jnp.bfloat16:
+                self.infer_mode = "bf16"
+            else:
+                probe_bucket = self.width_buckets[0]
+                if self.packed_input:
+                    probe_s = jax.device_put(np.zeros((self.cap, STATE_BYTES), dtype=np.uint8), device)
+                else:
+                    probe_s = jax.device_put(np.zeros((self.cap, 8, 8, 64), dtype=np.int8), device)
+                probe_a = jax.device_put(
+                    np.full((self.cap, MAX_LEGAL), N_ACTIONS, dtype=np.uint16), device
+                )
+                probe_results = {}
+                probe_artifacts = {}
+                for cand in ("bf16", "int8"):
+                    cand_prep = _make_prep_fn(cand)
+                    cand_params = cand_prep(params)
+                    cand_fn = _make_infer_fn(probe_bucket, cand)
+                    cand_fn(cand_params, probe_s, probe_a).block_until_ready()
+                    times = []
+                    for _ in range(5):
+                        t0 = time.perf_counter()
+                        cand_fn(cand_params, probe_s, probe_a).block_until_ready()
+                        times.append(time.perf_counter() - t0)
+                    med_ms = 1000.0 * float(np.median(times))
+                    probe_results[cand] = med_ms
+                    probe_artifacts[cand] = (cand_prep, cand_params, cand_fn)
+                winner = min(probe_results, key=probe_results.get)
+                self.infer_mode = winner
+                self._prep_fn, reused_params, winner_fn = probe_artifacts[winner]
+                reused_fns[probe_bucket] = winner_fn
+                self._compiled_buckets.add(probe_bucket)
+                parts = ", ".join(
+                    f"{m}={ms:.2f}ms ({self.cap / (ms / 1000.0):.0f} pos/s)"
+                    for m, ms in probe_results.items()
+                )
+                log_status("evaluator", f"auto mode probe: {parts} -> selected {winner}")
+        elif infer_mode in INFER_MODES:
+            self.infer_mode = infer_mode
+        else:
+            raise ValueError(f"unknown infer_mode {infer_mode!r}; expected 'auto' or {INFER_MODES}")
+
+        mode = self.infer_mode
+        if reused_params is None:
+            self._prep_fn = _make_prep_fn(mode)
+        with status_phase(
+            "evaluator",
+            f"preparing JAX evaluator (infer_mode={self.infer_mode}, cap={self.cap}, "
+            f"packed_h2d={self.packed_input})",
+        ):
+            self.params = reused_params if reused_params is not None else self._prep_fn(params)
+
+            if self.packed_input:
+                self._s = np.empty((self.cap, STATE_BYTES), dtype=np.uint8)
+            else:
+                self._s = np.empty((self.cap, 8, 8, 64), dtype=np.int8)
+            self._a = np.full((self.cap, MAX_LEGAL), N_ACTIONS, dtype=np.uint16)
+            self.total_legal = 0
+
+        self._infer_fns = {
+            w: (reused_fns[w] if w in reused_fns else _make_infer_fn(w, mode))
+            for w in self.width_buckets
+        }
         self._infer_fn = self._infer_fns[MAX_LEGAL]
 
     def _pick_bucket(self, width):
@@ -951,7 +1022,8 @@ def run_tpu_selftest(args, cfg):
     fwd_flops = fwd_flops_per_pos(width, blocks, key_size, se_channels)
 
     mode_results = {}
-    for m in INFER_MODES:
+    bench_modes = ("bf16", "int8")
+    for m in bench_modes:
         infer_p = prepare_v2_infer_params(params_dev, compute_dtype=compute_dtype, mode=m)
         m_pol, m_wdl = forward_v2_infer(
             infer_p, packed_dev, legal_ids=None, compute_dtype=compute_dtype, mode=m
@@ -1004,7 +1076,7 @@ def run_tpu_selftest(args, cfg):
         }
         print(f"infer_bench mode={m} {json.dumps(mode_results[m])}", flush=True)
 
-    primary_mode = "winograd-int8" if compute_dtype == jnp.bfloat16 else "bf16"
+    primary_mode = min(mode_results, key=lambda m: mode_results[m]["rt_ms"])
     infer_compile_s = mode_results[primary_mode]["compile_s"]
     infer_ms = mode_results[primary_mode]["rt_ms"]
     infer_pos_s = mode_results[primary_mode]["rt_pos_s"]
