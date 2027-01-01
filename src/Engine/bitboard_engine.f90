@@ -16,7 +16,7 @@ module bitboard_engine
     public :: unpack_single_state_nhwc, unpack_states_nhwc
     public :: perft
 
-    integer(int32), parameter :: MAX_HIST = 512
+    integer(int32), parameter :: MAX_HIST = 1024
     integer(int32), parameter :: FLAG_NONE = 0, FLAG_EP = 1, FLAG_CASTLE = 2
 
     type :: Board

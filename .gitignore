@@ -7,3 +7,4 @@ bin/
 *.png
 /checkpoints
 latest.pt
+/benchmark/tournaments

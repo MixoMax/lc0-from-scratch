@@ -592,7 +592,7 @@ class Store:
         self.job = None
         self.pool = ThreadPoolExecutor(max_workers=1)
 
-    def load(self, pinned_local=False):
+    def load(self, pinned_local=False, validate=None):
         torch = _import_torch()
 
         if self.remote and not (pinned_local and self.latest.exists()):
@@ -632,6 +632,8 @@ class Store:
                 f"format={data.get('format')}, step={data.get('step')}, "
                 f"rows={self.saved:,}, replay_shards={len(self.refs)}"
             )
+        if validate is not None:
+            validate(data)
         existing = []
         missing = []
         for lo, hi, sha in self.refs:

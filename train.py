@@ -44,6 +44,7 @@ _MUTABLE_ON_RESUME = {
     "forced_playouts_k",
     "leaves_per_game",
     "k_steps",
+    "plies",
     "capacity",
     "infer_batch",
     "n_slots",
@@ -787,7 +788,7 @@ def main():
 
             remote = make_remote(args)
             store = Store(args.workdir, remote)
-            state = store.load()
+            state = store.load(validate=lambda s: recipe(args, s, preset_name=preset_name))
             cfg = recipe(args, state, preset_name=preset_name)
             run_jax_tpu_loop(args, cfg, state, store, started, stop, engine, threads)
             return
@@ -808,7 +809,7 @@ def main():
             remote = make_remote(args)
             store = Store(args.workdir, remote)
             utilization = Utilization(device)
-            state = store.load()
+            state = store.load(validate=lambda s: recipe(args, s, preset_name=preset_name))
             cfg = recipe(args, state, preset_name=preset_name)
             learner = LocalTorchLearner(
                 args, cfg, state, store, device, dtype, lambda *a: layout(*a, engine=engine)

@@ -772,7 +772,7 @@ contains
         end do
         q_root = w_sum / real(max(1, tot), real32)
 
-        if (g%n_rows >= g%cap) then
+        if (g%n_rows >= g%cap .or. g%b%ply >= MAX_HIST) then
             call finish_game(g, q_root, .true.)
             finished_game = .true.
             return
@@ -1211,7 +1211,7 @@ contains
         lpg = max(1, min(MAX_LEAVES_PER_GAME, leaves_per_game))
         fp = max(0.0_real32, min(1.0_real32, full_prob))
         fk = max(0.0_real32, forced_k)
-        p = max(1, plies)
+        p = max(1, min(MAX_HIST, plies))
         nt = max(1, n_threads)
 
         pool%n_slots = n_slots
